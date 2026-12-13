@@ -18,9 +18,10 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `extensions/paranoia-blues/` | `extensions/paranoia-blues/` (permission modes, veto) |
 | [`extensions/permission-focus/`](extensions/permission-focus/README.md) | `extensions/permission-focus/` (defer dialogs while typing) |
 | `extensions/memory/` | `extensions/memory/` |
-| `extensions/footer/` | `extensions/footer/` (one-line footer) |
+| `extensions/footer/` | `extensions/footer/` (one-line Powerline-style status bar) |
+| `extensions/montifier/` | `extensions/montifier/` (Monticello header, compact prompt panels and composer frame) |
 | [`extensions/prefix-history/`](extensions/prefix-history/README.md) | `extensions/prefix-history/` (Up/Down recall by typed prefix) |
-| `themes/tmnt.json` | `themes/tmnt.json` (the theme `settings.json` selects) |
+| `themes/monty.json` | `themes/monty.json` (OG Blue / OG Red on the Vim GitHub Dark palette) |
 | `../claude/skills/{tmnt,caveman}` | `skills/{tmnt,caveman}` |
 | `../claude/MEMORY.md`, `../claude/memory/` | `memory/public/MEMORY.md`, `memory/public/memory/` |
 
@@ -36,6 +37,26 @@ Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessi
 - While typing, `permission-focus` holds remaining asks. Type `\r` at the end of the draft to
   review the pending batch. Every decision still goes through the engine.
 - No engine, no tools: if the engine is not loaded, paranoia-blues blocks every tool call.
+
+## Montifier appearance
+
+Montifier is the interactive identity, not a separate executable or session store. Run `make install`
+when adding its extension link, then restart Pi. `pi`, `~/.pi`, keybindings and permissions are unchanged.
+The header uses plain ASCII for the dome and portico; narrow panes get a compact wordmark.
+The editable draft has a closed rounded frame and retains the native working indicator. In
+regular mode, a sent message instead gets a slim left rail: no corner glyphs on the text rows,
+no right wall, and no decorative top or bottom row. Blank lines in the message stay intact.
+
+Both Alacritty configs use [JetBrainsMono Nerd Font Mono](../../README.md#resources). Their
+normal background and opacity are unchanged. With the `monty` theme, Montifier sets the running
+terminal's canvas to navy (`#08182C`) with OSC 11; tmux 3.7-ap1 applies this to the emitting pane.
+On normal shutdown it resets the background to the terminal default with OSC 111. No Alacritty
+CLI is needed. If a forced kill prevents cleanup, `printf '\033]111\007'` in that pane resets it.
+
+Regular mode writes resumed history into terminal scrollback. For a long session, try
+`pi --tui-mode fullscreen --resume`: Pi's own scroll view follows the end instead of printing
+all those rows into terminal scrollback. This is a one-run choice; the compact sent-message
+layout above is regular-mode only.
 
 ## Prompt history
 
@@ -79,8 +100,15 @@ internet. Every call passes the permission rulebook.
 
 ## First-run checks
 
-1. Start `pi` in a scratch directory. Footer shows `⏸ manual (shift+tab to cycle)` and `mem`.
-   Shift+Tab cycles manual, auto-edit, auto-run; `/thinking <level>` sets the thinking level.
+1. Start `pi` in a scratch directory with no project selected. The prompt frame is inset two
+   columns. The footer shows a `MANUAL` block without a shortcut hint or memory badge. Shift+Tab cycles
+   `MANUAL` (green), `AUTO-EDIT` (purple), and `AUTO-RUN` (red) with the `monty` theme.
+   The footer arrows point toward the center. Selected projects appear as `▤ mem:` on the left;
+   the directory and Git branch have separate adjacent blocks on the right. Long paths shorten
+   from the left, then disappear if too little room remains. The context meter turns amber at
+   70% and red at 90%; it drops before its percentage and window limit. Permission status takes
+   priority if neither fits.
+   `/thinking <level>` sets the thinking level.
 2. `/memory` lists the global layer `public`. Run `/project dotfiles tooling`, then `/memory`:
    the project paths should end in `memory-projects/dotfiles` and `memory-projects/tooling`,
    in that order. Run `/project none` to clear both; the path scope should not change.

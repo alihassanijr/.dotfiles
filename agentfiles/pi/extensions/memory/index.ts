@@ -1,6 +1,6 @@
 // Memory extension for pi: notes from earlier sessions, put into the system prompt as the
-// `user_memory` section. The system prompt is sent again after a compaction, so memory
-// survives it without a reload hook. No npm dependencies.
+// `user_memory` section. Refresh it and the companion `tmnt_skill` section after compaction.
+// No npm dependencies beyond Pi's own modules.
 //
 // Scopes
 //   GLOBAL   every session      <agent dir>/memory/<layer>/MEMORY.md, memory/*.md
@@ -24,6 +24,7 @@ import {
   type ExtensionContext,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
+import { branchUsesTmnt, readTmnt, tmntRequest } from "./tmnt.ts";
 
 interface Budget {
   remaining: number;
@@ -220,8 +221,15 @@ function startProjects(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
 export default function memory(pi: ExtensionAPI): void {
   let projects: string[] = [];
   let section = "";
+  let skill = "";
+  let useTmnt = true;
+  let stopRequestPatch: (() => void) | undefined;
+  const promptSections = () => ({
+    [SectionName]: section,
+    tmnt_skill: useTmnt ? skill : "TMNT mode is off at the user's request.",
+  });
 
-  // Built once per session start or project change, so the prompt text stays stable (cached).
+  // Keep prompt text stable between session start, project changes and compactions.
   const rebuild = (ctx: ExtensionContext): void => {
     try {
       section = buildSection(ctx.cwd, projects);
@@ -230,7 +238,7 @@ export default function memory(pi: ExtensionAPI): void {
       section = "";
       if (ctx.hasUI) ctx.ui.notify(`memory: failed to load (${String(error)})`, "error");
     }
-    if (ctx.hasUI) ctx.ui.setStatus("memory", projects.length ? `mem: ${projects.join(", ")}` : "mem");
+    if (ctx.hasUI) ctx.ui.setStatus("memory", projects.length ? `mem: ${projects.join(", ")}` : undefined);
   };
 
   pi.registerFlag(FlagName, {
@@ -238,13 +246,45 @@ export default function memory(pi: ExtensionAPI): void {
     type: "string",
   });
 
+  const refresh = (ctx: ExtensionContext): void => {
+    rebuild(ctx);
+    skill = readTmnt(ctx);
+    useTmnt = branchUsesTmnt(ctx);
+  };
+
   pi.on("session_start", (_event, ctx) => {
     projects = startProjects(pi, ctx);
-    rebuild(ctx);
+    refresh(ctx);
+  });
+  pi.on("session_tree", (_event, ctx) => { useTmnt = branchUsesTmnt(ctx); });
+
+  pi.on("session_compact", (_event, ctx) => {
+    refresh(ctx);
+    // An automatic continuation can make several requests before the next before_agent_start.
+    // Replace only our latest section values in those requests; preserve tool and prompt deltas.
+    stopRequestPatch?.();
+    stopRequestPatch = pi.on("context_with_system", ({ messages }) => {
+      const updated = messages.slice();
+      for (const [name, body] of Object.entries(promptSections())) {
+        const latest = updated.findLastIndex((msg) => msg.role === "system" &&
+          msg.sections !== undefined && Object.hasOwn(msg.sections, name));
+        const index = Math.max(0, latest);
+        const msg = updated[index];
+        if (msg?.role !== "system") continue;
+        const text = body ? `<${name}>\n${body}\n</${name}>` : null;
+        if ((msg.sections?.[name] ?? null) !== text) {
+          updated[index] = { ...msg, sections: { ...msg.sections, [name]: text } };
+        }
+      }
+      return { messages: updated };
+    });
   });
 
   pi.on("before_agent_start", (event) => {
-    if (section) event.systemPromptOptions.sections[SectionName] = section;
+    stopRequestPatch?.();
+    stopRequestPatch = undefined;
+    if (event.messageType === "user") useTmnt = tmntRequest(event.prompt) ?? useTmnt;
+    Object.assign(event.systemPromptOptions.sections, promptSections());
   });
 
   pi.registerCommand(FlagName, {

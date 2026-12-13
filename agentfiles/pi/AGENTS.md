@@ -1,6 +1,7 @@
 # Top-level AGENTS.md (pi)
-Rules here override all prior. Use the tmnt skill til told otherwise: read its SKILL.md at session
-start, and again after every compaction.
+Rules here override all prior. Use the tmnt skill until told otherwise. The `tmnt_skill` prompt
+section supplies its current text or the session's opt-out; refreshing it does not turn TMNT on.
+If the section is missing and TMNT is active, read its SKILL.md at startup and after compaction.
 
 ## Memory
 Memory arrives in the `user_memory` section of the system prompt. Its rules are binding. Every

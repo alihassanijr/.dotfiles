@@ -1,11 +1,12 @@
 // Browse submitted inputs with Up/Down; a typed prefix filters single-line history.
-import { CustomEditor, type ExtensionAPI, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type EditorTheme, type TUI, visibleWidth } from "@earendil-works/pi-tui";
+import { MontifierEditor } from "../montifier/editor.ts";
 import { HistoryCursor } from "./recall.ts";
 
 const EditorSurface = Symbol.for("pi-plugins.editor-surface.v1");
 
-class PrefixEditor extends CustomEditor {
+class PrefixEditor extends MontifierEditor {
   // Let pi-history-search recognize the focused main editor even if Pi recreated it.
   readonly [EditorSurface] = "main";
   private readonly keys: KeybindingsManager;
@@ -19,7 +20,7 @@ class PrefixEditor extends CustomEditor {
   }
 
   override render(width: number): string[] {
-    this.columns = width - Math.max(1, 2 * this.getPaddingX());
+    this.columns = this.editorWidth(width) - Math.max(1, 2 * this.getPaddingX());
     return super.render(width);
   }
 

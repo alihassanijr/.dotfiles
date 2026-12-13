@@ -1,3 +1,7 @@
+### Terminal font
+
+See [Resources: Alacritty font](../README.md#resources) for the pinned download and faces to install.
+
 ### Fix hostname!
 
 ```bash

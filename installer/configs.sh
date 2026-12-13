@@ -175,13 +175,21 @@ link_agentfiles() {
     link_to_home "Pi prompt" "agentfiles/pi/AGENTS.md" ".pi/agent/AGENTS.md"
     # Themes, one file each.
     mkdir -p $HOME/.pi/agent/themes
-    link_to_home "Pi theme (tmnt)" "agentfiles/pi/themes/tmnt.json" ".pi/agent/themes/tmnt.json"
+    link_to_home "Pi theme (monty)" "agentfiles/pi/themes/monty.json" ".pi/agent/themes/monty.json"
+    # Clean up only the dangling tmnt link from earlier installs, not a user's own theme.
+    local old_theme="$HOMEDIR/.pi/agent/themes/tmnt.json"
+    if [[ -L "$old_theme" && ! -e "$old_theme" ]]; then
+      if [[ $(readlink "$old_theme") == "$THISDIR/agentfiles/pi/themes/tmnt.json" ]]; then
+        rm "$old_theme"
+      fi
+    fi
     # Extensions, one directory per feature, linked for automatic discovery.
     mkdir -p $HOME/.pi/agent/extensions
     link_directory "$THISDIR/agentfiles/pi/extensions/paranoia-blues" "$HOMEDIR/.pi/agent/extensions/paranoia-blues"
     link_directory "$THISDIR/agentfiles/pi/extensions/permission-focus" "$HOMEDIR/.pi/agent/extensions/permission-focus"
     link_directory "$THISDIR/agentfiles/pi/extensions/memory" "$HOMEDIR/.pi/agent/extensions/memory"
     link_directory "$THISDIR/agentfiles/pi/extensions/footer" "$HOMEDIR/.pi/agent/extensions/footer"
+    link_directory "$THISDIR/agentfiles/pi/extensions/montifier" "$HOMEDIR/.pi/agent/extensions/montifier"
     link_directory "$THISDIR/agentfiles/pi/extensions/prefix-history" "$HOMEDIR/.pi/agent/extensions/prefix-history"
     # Rulebook of the permission engine (the package pinned in settings.json reads it here).
     mkdir -p $HOME/.pi/agent/extensions/pi-permission-system

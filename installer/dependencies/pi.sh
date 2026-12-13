@@ -5,7 +5,7 @@
 # wasm, native helpers). The whole directory goes to $LOCALDIR/extras/pi, and $LOCALDIR/bin/pi is
 # a launcher that execs the real binary, so pi still finds those files next to itself.
 
-PI_VERSION="1.9.0"
+PI_VERSION="1.10.0"
 
 install_pi() {
     local TMPDIR=$(build_tmpdir pi)

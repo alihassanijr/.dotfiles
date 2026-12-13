@@ -1,6 +1,6 @@
 // One-line footer for pi, in place of the built-in three lines.
 //
-//   <status texts>                    <directory> (<branch>) · <model> · <thinking> · <context>
+//   MODE > MCP > memory >              < directory < branch < model < thinking < context
 //
 // Left: the texts extensions set with ctx.ui.setStatus(), the permission mode first.
 // Right: where the session runs and what it runs on. No token counts, no cost.
@@ -8,16 +8,26 @@
 
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import { type Color, replaceControlCharacters, sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
-type Paint = (color: "dim" | "warning" | "error", text: string) => string;
+type Paint = (color: "dim" | "accent" | "warning" | "error", text: string) => string;
+type ContextPart = { label: string; meter: string };
 
 // The status shown first when an extension sets it (paranoia-blues: the permission mode).
 const LeadStatus = "perm";
-const Separator = " · ";
+const RightArrow = "";
+const LeftArrow = "";
+const SeamWidth = visibleWidth(RightArrow);
+type Tone = keyof Theme["colors"];
+type Segment = { face: string; background: Color };
 const MinGap = 2;
-// Context use, in percent, from which the figure turns orange, then red.
+const EdgePadding = 2;
+const MaxPathCells = 40;
+const MaxBranchCells = 24;
+const MeterCells = 10;
+const PartialCell = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+// Context use, in percent, at which the meter turns amber and then red.
 const ContextWarning = 70;
 const ContextError = 90;
 
@@ -28,46 +38,87 @@ function shortDirectory(directory: string): string {
   return `~${path.sep}${fromHome}`;
 }
 
+// Keep the identifying tail and never split a wide character at the clipping boundary.
+function clipLeft(label: string, cells: number): string {
+  const text = replaceControlCharacters(stripTerminalSequences(label));
+  const width = visibleWidth(text);
+  if (width <= cells) return text;
+  const tail = cells - 1;
+  return "…" + sliceByColumn(text, width - tail, tail, true);
+}
+
 function formatWindow(tokens: number): string {
   if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
   return `${Math.round(tokens / 1000)}k`;
 }
 
-// Status texts on one line each, the lead status first, the rest by key.
-function statusTexts(statuses: ReadonlyMap<string, string>): string[] {
-  const keys = [...statuses.keys()].sort((first, second) => {
-    if (first === LeadStatus) return -1;
-    if (second === LeadStatus) return 1;
-    return first.localeCompare(second);
+// Mode and pending reviews come before ancillary status, especially on small panes.
+function statusParts(statuses: ReadonlyMap<string, string>, theme: Theme): Segment[] {
+  const rank = (key: string) => key === LeadStatus ? 0 : key === "permission-focus" ? 1 : 2;
+  const keys = [...statuses.keys()].sort((first, second) => rank(first) - rank(second) || first.localeCompare(second));
+  const otherPapers: Tone[] = ["border", "toolTitle", "customMessageLabel"];
+  let other = 0;
+  return keys.map((key) => {
+    const text = stripTerminalSequences(statuses.get(key) ?? "").replace(/\s+/g, " ").trim();
+    switch (key) {
+      case LeadStatus: {
+        const paper = text === "MANUAL" ? "success" : text === "AUTO-EDIT" ? "customMessageLabel" : "error";
+        return segment(theme, text, paper, "toolPendingBg", true);
+      }
+      case "permission-focus": return segment(theme, text, "warning", "toolPendingBg", true);
+      case "mcp": return segment(theme, text.replace("🔌 MCP:", "◇ MCP:"), "borderMuted", "text");
+      case "memory": return segment(theme, `▤ ${text}`, "thinkingText", "toolPendingBg");
+      default: return segment(theme, text, otherPapers[other++ % otherPapers.length]!, "toolPendingBg");
+    }
   });
-  return keys.map((key) => (statuses.get(key) ?? "").replace(/\s+/g, " ").trim());
 }
 
-function contextPart(ctx: ExtensionContext, paint: Paint): string | undefined {
+function segment(theme: Theme, text: string, paper: Tone, ink: Tone, bold = false): Segment {
+  const background = theme.colors[paper];
+  return { background, face: theme.style(` ${text} `, { fg: theme.colors[ink], bg: background, bold }) };
+}
+
+// Each group meets a central background segment, so its width budget includes one seam per field.
+function groupWidth(parts: Segment[]): number {
+  return parts.reduce((width, part) => width + visibleWidth(part.face) + SeamWidth, 0);
+}
+
+function powerline(theme: Theme, parts: Segment[], rightStart = parts.length): string {
+  return parts.map((part, index) => {
+    const previous = parts[index - 1];
+    if (!previous) return part.face;
+    // A left-pointing tip belongs to the block on its right; swap the colors as well as the glyph.
+    const seam = index >= rightStart
+      ? theme.style(LeftArrow, { fg: part.background, bg: previous.background })
+      : theme.style(RightArrow, { fg: previous.background, bg: part.background });
+    return seam + part.face;
+  }).join("");
+}
+
+function contextPart(ctx: ExtensionContext, paint: Paint): ContextPart | undefined {
   const usage = ctx.getContextUsage();
-  if (!usage) return undefined;
-  const window = formatWindow(usage.contextWindow);
-  if (usage.percent == null) return paint("dim", `? of ${window}`);
+  const limit = usage?.contextWindow ?? ctx.model?.contextWindow;
+  if (!limit) return undefined;
+  const window = formatWindow(limit);
+  if (usage?.percent == null) return { label: paint("dim", `? of ${window}`), meter: "" };
 
-  const text = `${Math.round(usage.percent)}% of ${window}`;
-  if (usage.percent > ContextError) return paint("error", text);
-  if (usage.percent > ContextWarning) return paint("warning", text);
-  return paint("dim", text);
+  const percent = Math.round(usage.percent);
+  const color = percent >= ContextError ? "error" : percent >= ContextWarning ? "warning" : "accent";
+  const units = Math.round(Math.max(0, Math.min(100, usage.percent)) * MeterCells * 8 / 100);
+  const fill = "█".repeat(Math.floor(units / 8)) + PartialCell[units % 8];
+  const meter = paint(color, fill) + paint("dim", "·".repeat(MeterCells - fill.length));
+  return { label: paint(color, `${percent}% of ${window}`), meter };
 }
 
-// Each part is painted on its own: a colored part ends with a reset, which would cut an outer
-// dim short.
-function sessionParts(ctx: ExtensionContext, branch: string | null, paint: Paint): string[] {
-  const directory = shortDirectory(ctx.sessionManager.getCwd());
-  const parts = [
-    paint("dim", branch ? `${directory} (${branch})` : directory),
-    paint("dim", ctx.model?.id ?? "no-model"),
-  ];
-  if (ctx.model?.reasoning) {
-    parts.push(paint("dim", ctx.thinkingLevel === "off" ? "thinking off" : ctx.thinkingLevel));
+// The right side uses the dark-to-light red ramp from the personal Monty tmux theme.
+function sessionParts(ctx: ExtensionContext, branch: string | null, theme: Theme): Segment[] {
+  const parts: Segment[] = [];
+  if (branch) parts.push(segment(theme, ` ${clipLeft(branch, MaxBranchCells)}`, "thinkingXhigh", "text"));
+  parts.push(segment(theme, ctx.model?.id ?? "no-model", "mdHeading", "toolPendingBg"));
+  if (ctx.model?.reasoning && ctx.thinkingLevel) {
+    parts.push(segment(theme, ctx.thinkingLevel === "off" ? "thinking off" : ctx.thinkingLevel,
+      "searchMatchText", "toolPendingBg"));
   }
-  const context = contextPart(ctx, paint);
-  if (context) parts.push(context);
   return parts;
 }
 
@@ -79,27 +130,41 @@ export default function footer(pi: ExtensionAPI): void {
 
     ctx.ui.setFooter((tui, theme, footerData) => {
       const paint: Paint = (color, text) => theme.fg(color, text);
-      const separator = paint("dim", Separator);
+      const contextChip = (text: string) => segment(theme, text, "selectedBg", "text");
       const stopWatching = footerData.onBranchChange(() => tui.requestRender());
 
       return {
         dispose: stopWatching,
         invalidate() {},
         render(width: number): string[] {
-          const left = statusTexts(footerData.getExtensionStatuses()).join(separator);
-          const leftWidth = visibleWidth(left);
-          let parts = sessionParts(ctx, footerData.getGitBranch(), paint);
-          let right = parts.join(separator);
-          while (parts.length > 1 && leftWidth + MinGap + visibleWidth(right) > width) {
-            parts = parts.slice(1);
-            right = parts.join(separator);
+          const statuses = footerData.getExtensionStatuses();
+          const left = statusParts(statuses, theme);
+          const leftWidth = groupWidth(left);
+          const inset = Math.min(EdgePadding, Math.max(0, Math.floor((width - 1) / 2)));
+          const pad = " ".repeat(inset);
+          const innerWidth = width - 2 * inset;
+          const rightBudget = innerWidth - leftWidth - (left.length ? MinGap : 0);
+          const right = sessionParts(ctx, footerData.getGitBranch(), theme);
+          const context = contextPart(ctx, paint);
+          if (context) right.push(contextChip(context.meter ? `${context.meter} ${context.label}` : context.label));
+          // Reserve the other fields first. If even a short tail won't fit, omit the path.
+          const pathCells = Math.min(MaxPathCells, rightBudget - groupWidth(right) - SeamWidth - 2);
+          if (pathCells >= 3) {
+            const directory = shortDirectory(ctx.sessionManager.getCwd());
+            right.unshift(segment(theme, clipLeft(directory, pathCells), "borderAccent", "searchMatchText"));
           }
-
-          const gap = width - leftWidth - visibleWidth(right);
-          if (gap >= MinGap || leftWidth === 0) {
-            return [truncateToWidth(left + " ".repeat(Math.max(0, gap)) + right, width)];
+          while (right.length > 1 && groupWidth(right) > rightBudget) right.shift();
+          // On narrow terminals drop the graphic before the number; never hide a pending review for it.
+          if (context && groupWidth(right) > rightBudget) right[0] = contextChip(context.label);
+          if (groupWidth(right) > rightBudget) right.length = 0;
+          const gap = innerWidth - leftWidth - groupWidth(right);
+          if (gap < 0) {
+            const pending = statuses.get("permission-focus");
+            const priority = pending ? segment(theme, pending, "warning", "toolPendingBg", true).face : powerline(theme, left);
+            return [pad + truncateToWidth(priority, innerWidth) + pad];
           }
-          return [truncateToWidth(left, width)];
+          const band = { background: theme.colors.customMessageBg, face: theme.bg("customMessageBg", " ".repeat(gap)) };
+          return [pad + powerline(theme, [...left, band, ...right], left.length + 1) + pad];
         },
       };
     });

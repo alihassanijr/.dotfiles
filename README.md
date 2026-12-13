@@ -59,6 +59,13 @@ make WORKERS=8 install
 - Grabbed prebuilt (binary/dist): uv, fzf, bat, lsd, rg, tre, git-lfs, diff-so-fancy, node, claude, pi.
 - Brew only (skip in BUILD_ONLY): wget, zathura.
 
+## RESOURCES
+
+**Alacritty font (macOS and Linux):** [JetBrainsMono Nerd Font Mono, Nerd Fonts v3.5.1](https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.tar.xz).
+Extract the archive and install the `JetBrainsMonoNerdFontMono-` Regular, Bold, Italic, and
+BoldItalic `.ttf` files. Both Alacritty configs select this family; `resources/fonts.zip`
+contains the older Hack font, not JetBrains Mono.
+
 ## NOTICE
 Use at your own risk.
 I maintain this project specifically for myself.

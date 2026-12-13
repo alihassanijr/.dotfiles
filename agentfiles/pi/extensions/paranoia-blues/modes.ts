@@ -61,13 +61,6 @@ const WebTools = new Set(["web_search", "fetch_content", "get_search_content"]);
 const McpToolsFlag = "auto-run-mcp-tools";
 const CatchAll = "*";
 const CycleKey = "shift+tab";
-// Footer text per mode: a pause sign while every ask comes to the user, a play sign once some
-// are answered here; green, orange, red by how much runs unasked.
-const ModeLooks: Record<Mode, { glyph: string; color: "success" | "warning" | "error" }> = {
-  manual: { glyph: "⏸", color: "success" },
-  "auto-edit": { glyph: "⏵⏵", color: "warning" },
-  "auto-run": { glyph: "⏵⏵", color: "error" },
-};
 // Process-wide slot the engine publishes its per-session services in, and the event it
 // announces them with.
 const EngineServices = Symbol.for("@gotgenes/pi-permission-system:session-services");
@@ -190,12 +183,8 @@ export function registerModes(pi: ExtensionAPI): void {
 
   const showMode = (ctx: ExtensionContext): void => {
     if (!ctx.hasUI) return;
-    const look = ModeLooks[mode];
-    const theme = ctx.ui.theme;
-    ctx.ui.setStatus(
-      FlagName,
-      theme.fg(look.color, `${look.glyph} ${mode}`) + theme.fg("dim", ` (${CycleKey} to cycle)`),
-    );
+    // The footer owns the block and the transition into the next visible segment.
+    ctx.ui.setStatus(FlagName, mode.toUpperCase());
   };
 
   // Free only while keybindings.json unbinds `app.thinking.cycle`; pi skips the shortcut otherwise.

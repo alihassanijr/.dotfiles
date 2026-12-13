@@ -19,8 +19,9 @@
     "+ls"
   ],
   "defaultProjectTrust": "ask",
-  "theme": "tmnt",
+  "theme": "monty",
   "tuiMode": "regular",
+  "editorPaddingX": 2,
   "fullscreenCopyOnSelect": false,
   "cacheWarming": "off",
   "collapseChangelog": true,
