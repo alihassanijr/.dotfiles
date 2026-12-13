@@ -23,14 +23,25 @@ function checkDirectory(dir: string): void {
   if (info && !info.isDirectory()) throw new Error(`Unexpected memory directory or link: ${dir}`);
 }
 
-// Resolve the trusted agent directory once per check. Never follow links in writable local scopes.
+// Resolve the trusted agent directory once per check. PATH and local projects stay link-free.
 export function localRoot(agentDir: string, scope: Scope, name: string): string {
-  const base = path.join(fs.realpathSync(agentDir), Parent[scope]);
+  const agentRoot = fs.realpathSync(agentDir);
+  const base = path.join(agentRoot, Parent[scope]);
   checkDirectory(base);
   if (scope === "PATH" ? !/^[-A-Za-z0-9]+$/.test(name) : !ProjectName.test(name)) {
     throw new Error("Invalid memory root name.");
   }
   const root = path.join(base, name);
+  if (scope === "PROJECT" && fs.lstatSync(root, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    // Accept one direct installer link to an existing, same-named project outside Pi's state.
+    const resolved = fs.realpathSync(root);
+    if (fs.readlinkSync(root) !== resolved || resolved.startsWith(agentRoot + path.sep) ||
+        path.basename(path.dirname(resolved)) !== Parent.PROJECT || path.basename(resolved) !== name) {
+      throw new Error(`Unexpected memory directory or link: ${root}`);
+    }
+    checkDirectory(resolved);
+    return resolved;
+  }
   if (scope === "GLOBAL") {
     const resolved = fs.realpathSync(root);
     checkDirectory(resolved);
@@ -96,17 +107,14 @@ export function inspect(target: Target, policy: Policy) {
   const cwd = fs.realpathSync(target.cwd);
   let protectedAsk = false;
   for (const file of [files.note, files.index, files.lock]) {
-    const relative = path.relative(cwd, file);
-    const outside = relative === ".." || relative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(relative);
-    if (file === files.lock) {
-      if (checkFile(policy, file, "write", outside)) protectedAsk = true;
-      continue;
-    }
-    const action = fs.existsSync(file) ? "edit" : "write";
+    const action = file !== files.lock && fs.existsSync(file) ? "edit" : "write";
     const alias = path.join(files.alias, path.relative(files.root, file));
     for (const value of new Set([alias, file])) {
-      if (checkFile(policy, value, "read", outside)) protectedAsk = true;
+      // A tracked project and its installed alias can be on opposite sides of the cwd.
+      const relative = path.relative(cwd, value);
+      const outside = relative === ".." || relative.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relative);
+      if (file !== files.lock && checkFile(policy, value, "read", outside)) protectedAsk = true;
       if (checkFile(policy, value, action, outside)) protectedAsk = true;
     }
   }

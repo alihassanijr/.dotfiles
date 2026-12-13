@@ -170,7 +170,91 @@ test("block hard links and directory swaps during review", async (ctx) => {
   assert.equal(fs.readFileSync(index, "utf8"), EmptyIndex);
 });
 
-test("the installer’s matching GLOBAL links work but always need fresh consent", async (ctx) => {
+function trackedProject(context: TestContext, name = "first") {
+  const repo = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "pi-project-")));
+  context.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const root = join(repo, "memory-projects", name);
+  fs.mkdirSync(root, { recursive: true });
+  return root;
+}
+
+test("a direct project link saves and verifies at the reviewed checkout", async (ctx) => {
+  const { access, projectRoot, project, note, index, policy } = fixture(ctx);
+  const tracked = trackedProject(ctx);
+  const trackedNote = join(tracked, "memory", "tool-manual.md");
+  const trackedIndex = join(tracked, "MEMORY.md");
+  fs.mkdirSync(projectRoot);
+  fs.symlinkSync(tracked, project, "dir");
+  access.cwd = tracked;
+  access.confirm = async (preview) => {
+    assert.equal(preview.note.file, trackedNote);
+    assert.equal(preview.index.file, trackedIndex);
+    return "once";
+  };
+  for (const denied of [index, trackedIndex]) {
+    policy.checkPermission = (surface, file) => ({
+      state: surface === "write" && file === denied ? "deny" : "allow",
+    });
+    await assert.rejects(saveMemory(Note, access), /denied/);
+    assert.equal(fs.existsSync(note), false);
+  }
+  policy.checkPermission = () => ({ state: "allow" });
+  const receipt = await saveMemory(Note, access);
+  assert.equal(receipt, `PROJECT: ${trackedNote}\nIndex: ${trackedIndex}`);
+  assert.equal(fs.realpathSync(note), trackedNote);
+  assert.equal(fs.realpathSync(index), trackedIndex);
+  assert.ok(fs.lstatSync(project).isSymbolicLink());
+});
+
+test("a redirected project cannot inherit an outstanding approval", async (ctx) => {
+  const { access, projectRoot, project } = fixture(ctx);
+  const original = trackedProject(ctx);
+  const replacement = trackedProject(ctx);
+  fs.mkdirSync(projectRoot);
+  fs.symlinkSync(original, project, "dir");
+  access.confirm = async () => {
+    fs.unlinkSync(project);
+    fs.symlinkSync(replacement, project, "dir");
+    return "session";
+  };
+  await assert.rejects(saveMemory(Note, access), /changed during review/);
+  access.confirm = async () => "no";
+  await assert.rejects(saveMemory(Note, access), /not approved/);
+  assert.deepEqual(fs.readdirSync(original), []);
+  assert.deepEqual(fs.readdirSync(replacement), []);
+});
+
+test("project links cannot change names, redirect notes or relax PATH rules", async (ctx) => {
+  const { access, projectRoot, project, pathDir } = fixture(ctx);
+  const tracked = trackedProject(ctx);
+  const other = trackedProject(ctx, "second");
+  fs.mkdirSync(projectRoot);
+  fs.symlinkSync(other, project, "dir");
+  await assert.rejects(saveMemory(Note, access), /Unexpected memory directory/);
+  fs.unlinkSync(project);
+  fs.symlinkSync(tracked, project, "dir");
+  fs.symlinkSync(other, join(tracked, "memory"), "dir");
+  await assert.rejects(saveMemory(Note, access), /Unexpected memory directory/);
+  fs.mkdirSync(dirname(pathDir));
+  fs.symlinkSync(other, pathDir, "dir");
+  await assert.rejects(saveMemory({ ...Note, scope: "PATH" }, access), /Unexpected memory directory/);
+  assert.deepEqual(fs.readdirSync(other), []);
+});
+
+test("a linked GLOBAL layer is independent of the same-named project", async (ctx) => {
+  const { access, globalRoot, project } = fixture(ctx);
+  const source = join(access.agentDir, "checkout", "memory");
+  fs.mkdirSync(source, { recursive: true });
+  fs.symlinkSync(source, join(globalRoot, "first"), "dir");
+  access.layers = ["public", "first"];
+  const receipt = await saveMemory({ ...Note, scope: "GLOBAL", layer: "first" }, access);
+  const note = join(source, "memory", "tool-manual.md");
+  assert.equal(receipt, `GLOBAL: ${note}\nIndex: ${join(source, "MEMORY.md")}`);
+  assert.equal(fs.existsSync(project), false);
+  assert.equal(fs.existsSync(join(globalRoot, "public", "MEMORY.md")), false);
+});
+
+test("legacy matching GLOBAL links work but always need fresh consent", async (ctx) => {
   const { access, globalRoot, project, index, note } = fixture(ctx);
   fs.mkdirSync(dirname(note), { recursive: true });
   fs.writeFileSync(index, EmptyIndex);

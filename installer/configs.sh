@@ -198,10 +198,47 @@ link_agentfiles() {
     # Pi's own skills, one directory per skill.
     mkdir -p $HOME/.pi/agent/skills
     link_directory "$THISDIR/agentfiles/pi/skills/tmnt" "$HOMEDIR/.pi/agent/skills/tmnt"
-    # Pi's public GLOBAL layer. PROJECT and PATH stay local.
-    mkdir -p $HOME/.pi/agent/memory/public
-    link_to_home "Pi memory index" "agentfiles/pi/memory/public/MEMORY.md" ".pi/agent/memory/public/MEMORY.md"
-    link_directory "$THISDIR/agentfiles/pi/memory/public/memory" "$HOMEDIR/.pi/agent/memory/public/memory"
+    # Each repository supplies one GLOBAL layer. Never replace an existing memory tree.
+    local memory_src="$THISDIR/agentfiles/pi/memory"
+    local layer="$HOMEDIR/.pi/agent/memory/dotfiles"
+    local old_layer="$HOMEDIR/.pi/agent/memory/public"
+    mkdir -p "$HOMEDIR/.pi/agent/memory"
+    if [[ ! -e "$layer" && ! -L "$layer" ]]; then
+      link_directory "$memory_src" "$layer"
+    fi
+    if [[ ! -L "$layer" || ! "$layer" -ef "$memory_src" ]]; then
+      warn "Keeping existing $layer. Reconcile it with $memory_src before linking."
+    elif [[ -d "$old_layer" && ! -L "$old_layer" ]]; then
+      # Retire only our old index, notes and project links, never a user's files.
+      local entry target removed=0
+      for entry in MEMORY.md memory projects; do
+        target="$memory_src/public/$entry"
+        if [[ "$entry" == projects ]]; then
+          target="$memory_src/projects"
+        fi
+        if [[ -L "$old_layer/$entry" && $(readlink "$old_layer/$entry") == "$target" ]]; then
+          rm "$old_layer/$entry"
+          removed=1
+        fi
+      done
+      if [[ "$removed" == 1 ]]; then
+        rmdir "$old_layer" 2>/dev/null || warn "Keeping nonempty memory layer $old_layer."
+      fi
+    fi
+
+    # Link one named project, never the parent or an existing local memory tree.
+    local projects="$HOMEDIR/.pi/agent/memory-projects"
+    local project_src="$THISDIR/agentfiles/pi/memory-projects/dotfiles"
+    local project_dst="$projects/dotfiles"
+    if [[ -L "$projects" ]]; then
+      warn "Skipping project memory: $projects must be a real directory."
+    elif [[ -e "$project_dst" || -L "$project_dst" ]] &&
+         [[ ! -L "$project_dst" || $(readlink "$project_dst") != "$project_src" ]]; then
+      warn "Keeping existing $project_dst. Reconcile it with $project_src before linking."
+    else
+      mkdir -p "$projects"
+      link_directory "$project_src" "$project_dst"
+    fi
   fi
 }
 

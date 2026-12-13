@@ -24,7 +24,8 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | [`extensions/prefix-history/`](extensions/prefix-history/README.md) | `extensions/prefix-history/` (Up/Down recall by typed prefix) |
 | `themes/monty.json` | `themes/monty.json` (OG Blue / OG Red on the Vim GitHub Dark palette) |
 | `skills/tmnt/` | `skills/tmnt/` |
-| `memory/public/MEMORY.md`, `memory/public/memory/` | `memory/public/MEMORY.md`, `memory/public/memory/` |
+| `memory/` | `memory/dotfiles/` |
+| `memory-projects/dotfiles/` | `memory-projects/dotfiles/` |
 
 Pi owns its public memory and skills. Link each skill explicitly, never the entire `skills/`
 directory, so independently installed skills can coexist.
@@ -141,11 +142,19 @@ both paths only after checking the note and its index entry. The two writes are 
 the index step fails, the note can remain on disk. After addressing the error, repeating the same
 save can repair the index without rewriting the note.
 
-Only GLOBAL is tracked by default. Its layers live under `~/.pi/agent/memory/`; this repo links
-`public`. The writer accepts matching GLOBAL index and notes links. PROJECT and PATH are local:
-linked directories can be read, but the writer rejects them. The installer does not link either
-scope or migrate old project notes.
-The extension no longer reads `<layer>/projects/<name>/`.
+GLOBAL layers are peers. The extension reads each direct child's `MEMORY.md` under
+`~/.pi/agent/memory/`, in name order. This repo links its entire `memory/` as the `dotfiles`
+layer. It is loaded every session, independently of the `dotfiles` project. The extension
+never discovers projects inside layers.
+
+PROJECT directories live separately under `~/.pi/agent/memory-projects/`. This installer links
+only `dotfiles`, not the parent. It leaves existing local projects and other links in place.
+Reconcile a name conflict manually; never move an unreviewed local history into a public repo.
+
+`save_memory` accepts a local project or one direct absolute link to an existing canonical
+`memory-projects/<same-name>/` outside the agent directory. Review and session approval use the
+resolved destination. The writer checks permissions for both paths and rejects a target change
+during review. The notes directory, index and note files must not be links. PATH stays local.
 
 ## Web search and fetch
 
@@ -165,7 +174,7 @@ internet. Every call passes the permission rulebook.
    70% and red at 90%; it drops before its percentage and window limit. Permission status takes
    priority if neither fits.
    `/thinking <level>` sets the thinking level.
-2. `/memory` lists the global layer `public`. Run `/project dotfiles tooling`, then `/memory`:
+2. `/memory` lists the global layer `dotfiles`. Run `/project dotfiles tooling`, then `/memory`:
    the project paths should end in `memory-projects/dotfiles` and `memory-projects/tooling`,
    in that order. Run `/project none` to clear both; the path scope should not change.
 3. Ask it to write a file: the engine's approval dialog appears. Deny: the write is blocked.

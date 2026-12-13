@@ -8,7 +8,7 @@
 //   PATH     by working dir     <agent dir>/memory-paths/<mangled cwd>/MEMORY.md, memory/*.md
 //
 // A layer is one directory under <agent dir>/memory, linked there by a dotfiles repo's installer.
-// Only GLOBAL uses layers. PROJECT and PATH are machine-local unless the user symlinks them.
+// Only GLOBAL uses layers. PROJECT roots can be linked individually or local. PATH stays local.
 // Projects are selected by name, not by cwd. `/project base feature` loads both in order;
 // feature wins on conflicts between the two. Clones on the same machine share their memory.
 //
@@ -171,10 +171,10 @@ function rulesText(projectRoot: string, pathDir: string, projects: string[]): st
   return [
     "Persistent memory from earlier sessions. Three scopes. On conflict the most specific wins:",
     "PATH, then PROJECT, then GLOBAL.",
-    "- GLOBAL: every session. Only GLOBAL uses layers and is tracked by default.",
+    "- GLOBAL: every session. Only GLOBAL uses layers.",
     "- PROJECT: selected names across local clones; later projects override earlier ones.",
-    "- PATH: this working directory only.",
-    "  Both are machine-local unless the user chooses to track and symlink them.",
+    "  Each project can be local or linked to a tracked directory. Check the destination before saving.",
+    "- PATH: this working directory only, machine-local.",
     projectLine,
     "",
     "Reading",
@@ -382,7 +382,7 @@ export default function memory(pi: ExtensionAPI): void {
     parameters: Type.Object({
       scope: StringEnum(["PROJECT", "PATH", "GLOBAL"] as const),
       project: Type.Optional(Type.String({ description: "Required if multiple projects are active" })),
-      layer: Type.Optional(Type.String({ description: "GLOBAL only, e.g. public" })),
+      layer: Type.Optional(Type.String({ description: "GLOBAL only, e.g. dotfiles" })),
       slug: Type.String({ description: "Kebab-case filename stem, without .md" }),
       title: Type.String(),
       description: Type.String({ description: "One-line index hook" }),
