@@ -5,12 +5,32 @@
     "npm:pi-mcp-adapter@7.0.1",
     "npm:@kvidzibo/pi-web-access@0.3.0"
   ],
-  "defaultThinkingLevel": "high",
-  "defaultTools": ["+grep", "+find", "+ls"],
+  "defaultThinkingLevel": "xhigh",
+  "defaultTools": [
+    "+grep",
+    "+find",
+    "+ls"
+  ],
   "defaultProjectTrust": "ask",
   "tuiMode": "regular",
   "fullscreenCopyOnSelect": false,
   "cacheWarming": "off",
   "collapseChangelog": true,
-  "enableAnalytics": false
+  "enableAnalytics": false,
+  "lastChangelogVersion": "1.9.0",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:@gotgenes/pi-permission-system@51.1.0\",\"scope\":\"user\"}": "51.1.0",
+    "{\"source\":\"npm:pi-mcp-adapter@7.0.1\",\"scope\":\"user\"}": "7.0.1"
+  },
+  "extensions": [
+    "-builtin:mcp"
+  ],
+  "modelThinkingLevels": {
+    "openai/gpt-6.2-astra": "xhigh"
+  },
+  "compaction": {
+    "enabled": true
+  },
+  "defaultProvider": "openai",
+  "defaultModel": "gpt-6.2-astra"
 }
