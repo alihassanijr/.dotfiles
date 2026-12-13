@@ -6,7 +6,9 @@
     "npm:@kvidzibo/pi-web-access@0.3.0",
     {
       "source": "git:github.com/justmytwospence/pi-plugins@d5602676289a65474a8fcf26852bbd485eb42961",
-      "extensions": ["packages/pi-history-search/src/index.ts"],
+      "extensions": [
+        "packages/pi-history-search/src/index.ts"
+      ],
       "skills": [],
       "prompts": [],
       "themes": []
@@ -20,7 +22,7 @@
   ],
   "defaultProjectTrust": "ask",
   "theme": "monty",
-  "tuiMode": "regular",
+  "tuiMode": "fullscreen",
   "editorPaddingX": 2,
   "fullscreenCopyOnSelect": false,
   "cacheWarming": "off",
@@ -41,5 +43,6 @@
     "enabled": true
   },
   "defaultProvider": "openai",
-  "defaultModel": "gpt-6.2-astra"
+  "defaultModel": "gpt-6.2-astra",
+  "outputPad": 1
 }
