@@ -16,15 +16,15 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `AGENTS.md` | `AGENTS.md` (global instructions) |
 | `permissions/config.json` | `extensions/pi-permission-system/config.json` (rulebook) |
 | `extensions/paranoia-blues/` | `extensions/paranoia-blues/` (permission modes, veto) |
+| [`extensions/permission-focus/`](extensions/permission-focus/README.md) | `extensions/permission-focus/` (defer dialogs while typing) |
 | `extensions/memory/` | `extensions/memory/` |
 | `extensions/footer/` | `extensions/footer/` (one-line footer) |
+| [`extensions/prefix-history/`](extensions/prefix-history/README.md) | `extensions/prefix-history/` (Up/Down recall by typed prefix) |
 | `themes/tmnt.json` | `themes/tmnt.json` (the theme `settings.json` selects) |
 | `../claude/skills/{tmnt,caveman}` | `skills/{tmnt,caveman}` |
 | `../claude/MEMORY.md`, `../claude/memory/` | `memory/public/MEMORY.md`, `memory/public/memory/` |
-| `memory/projects/` | `memory/public/projects/` |
 
-Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessions/`,
-`memory-paths/`.
+Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessions/`.
 
 ## Permissions
 
@@ -33,7 +33,17 @@ Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessi
   (`installer/dependencies/node.sh`). To update: change the version, read its upgrade notes.
 - Rules: `permissions/config.json`. Allow / ask / deny per tool, path and shell command.
 - Modes and extra blocks: `extensions/paranoia-blues/` (its README).
+- While typing, `permission-focus` holds remaining asks. Type `\r` at the end of the draft to
+  review the pending batch. Every decision still goes through the engine.
 - No engine, no tools: if the engine is not loaded, paranoia-blues blocks every tool call.
+
+## Prompt history
+
+`prefix-history` handles Up/Down (all recent inputs from a blank editor; prefix matches otherwise).
+Ctrl+R (or `/history-search`) lists matching user prompts from the active session branch.
+Up/Down scrolls through matches; Enter restores one for editing without sending it. Only the
+`pi-history-search` extension is enabled from the Git suite pinned in `settings.json`. See the
+[prefix-history checks](extensions/prefix-history/README.md).
 
 ## MCP
 
@@ -47,12 +57,18 @@ ships none. Every MCP call passes the permission rulebook.
 | Scope | Applies to | Lives in |
 |-------|------------|----------|
 | GLOBAL | every session | `~/.pi/agent/memory/<layer>/MEMORY.md` + `memory/` |
-| PROJECT | a project by name, any clone | `~/.pi/agent/memory/<layer>/projects/<name>/` |
-| PATH | one working directory | `~/.pi/agent/memory-paths/<mangled cwd>/` (machine-local) |
+| PROJECT | a named project across local clones | `~/.pi/agent/memory-projects/<name>/` |
+| PATH | one working directory | `~/.pi/agent/memory-paths/<mangled cwd>/` |
 
-`pi --project <name>` or `/project <name>` picks the project. `/memory` shows what is loaded.
-A layer is a directory linked into `~/.pi/agent/memory/`; this repo is the layer `public`.
-Another dotfiles repo links its own. Nothing here lists or names other layers.
+`/project dotfiles tooling` replaces the active list with those two projects. On conflicts,
+`tooling` wins over `dotfiles`; PATH still wins over both, and both win over GLOBAL. At startup,
+pass the list as one argument: `pi --project "dotfiles tooling"`. `/project` shows the selection,
+`/project none` clears it, and `/memory` lists the selected project directories in order.
+
+Only GLOBAL is tracked by default. Its layers live under `~/.pi/agent/memory/`; this repo links
+`public`. PROJECT and PATH are machine-local. To track one, put its directory in a repo and
+symlink it yourself. The installer does not link either scope or migrate old project notes.
+The extension no longer reads `<layer>/projects/<name>/`.
 
 ## Web search and fetch
 
@@ -65,7 +81,9 @@ internet. Every call passes the permission rulebook.
 
 1. Start `pi` in a scratch directory. Footer shows `⏸ manual (shift+tab to cycle)` and `mem`.
    Shift+Tab cycles manual, auto-edit, auto-run; `/thinking <level>` sets the thinking level.
-2. `/memory` lists the layer `public`.
+2. `/memory` lists the global layer `public`. Run `/project dotfiles tooling`, then `/memory`:
+   the project paths should end in `memory-projects/dotfiles` and `memory-projects/tooling`,
+   in that order. Run `/project none` to clear both; the path scope should not change.
 3. Ask it to write a file: the engine's approval dialog appears. Deny: the write is blocked.
 4. `/perm auto-edit`, ask again: the write runs unasked; a `make` still asks.
 5. `/perm auto-run`: `mkdir x` runs unasked; `git status` still asks; `rm -rf x` is refused.

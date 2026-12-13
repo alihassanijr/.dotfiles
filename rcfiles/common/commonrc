@@ -1,9 +1,19 @@
 # Common rc
 # Things I want in all shells (specifically bash and zsh)
 
+# The caller or any commonrc hook can request a one-shot return from this sourced file.
+if [[ ${COMMONRC_EXIT:-} == 1 ]]; then
+  unset COMMONRC_EXIT
+  return 0
+fi
+
 # Untracked commonrc: loaded ahead of main commonrc
 if [[ -f $HOME/.commonrc-pre ]]; then
   source $HOME/.commonrc-pre
+fi
+if [[ ${COMMONRC_EXIT:-} == 1 ]]; then
+  unset COMMONRC_EXIT
+  return 0
 fi
 
 export LANG=en_US.UTF-8
@@ -176,6 +186,10 @@ fi
 # Untracked commonrc: loaded after PATH modifications, ahead of aliases
 if [[ -f $HOME/.commonrc-mid ]]; then
   source $HOME/.commonrc-mid
+fi
+if [[ ${COMMONRC_EXIT:-} == 1 ]]; then
+  unset COMMONRC_EXIT
+  return 0
 fi
 
 #####################
@@ -802,4 +816,9 @@ update_shell
 # Untracked commonrc: loaded after main commonrc
 if [[ -f $HOME/.commonrc-post ]]; then
   source $HOME/.commonrc-post
+  # This is the last hook: preserve its status unless it requested a successful early return.
+  case ${COMMONRC_EXIT:-} in
+    1) unset COMMONRC_EXIT; return 0 ;;
+    *) return "$?" ;;
+  esac
 fi

@@ -242,6 +242,7 @@ _link_path() {
     fi
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
       warn "WARNING: refused to remove $DST; cannot link $SRC."
+      return 0
     fi
     rm -rf "$DST"
   fi

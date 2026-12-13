@@ -176,11 +176,13 @@ link_agentfiles() {
     # Themes, one file each.
     mkdir -p $HOME/.pi/agent/themes
     link_to_home "Pi theme (tmnt)" "agentfiles/pi/themes/tmnt.json" ".pi/agent/themes/tmnt.json"
-    # Extensions, one dir each: paranoia-blues (permission modes, veto), memory and footer.
+    # Extensions, one directory per feature, linked for automatic discovery.
     mkdir -p $HOME/.pi/agent/extensions
     link_directory "$THISDIR/agentfiles/pi/extensions/paranoia-blues" "$HOMEDIR/.pi/agent/extensions/paranoia-blues"
+    link_directory "$THISDIR/agentfiles/pi/extensions/permission-focus" "$HOMEDIR/.pi/agent/extensions/permission-focus"
     link_directory "$THISDIR/agentfiles/pi/extensions/memory" "$HOMEDIR/.pi/agent/extensions/memory"
     link_directory "$THISDIR/agentfiles/pi/extensions/footer" "$HOMEDIR/.pi/agent/extensions/footer"
+    link_directory "$THISDIR/agentfiles/pi/extensions/prefix-history" "$HOMEDIR/.pi/agent/extensions/prefix-history"
     # Rulebook of the permission engine (the package pinned in settings.json reads it here).
     mkdir -p $HOME/.pi/agent/extensions/pi-permission-system
     link_to_home "Pi permission rules" "agentfiles/pi/permissions/config.json" ".pi/agent/extensions/pi-permission-system/config.json"
@@ -188,11 +190,10 @@ link_agentfiles() {
     mkdir -p $HOME/.pi/agent/skills
     link_directory "$THISDIR/agentfiles/claude/skills/caveman" "$HOMEDIR/.pi/agent/skills/caveman"
     link_directory "$THISDIR/agentfiles/claude/skills/tmnt" "$HOMEDIR/.pi/agent/skills/tmnt"
-    # Memory, layer "public": Claude's global index and files, plus memory by project name.
+    # GLOBAL memory, layer "public": share Claude's index and files. PROJECT and PATH stay local.
     mkdir -p $HOME/.pi/agent/memory/public
     link_to_home "Pi memory index" "agentfiles/claude/MEMORY.md" ".pi/agent/memory/public/MEMORY.md"
     link_directory "$THISDIR/agentfiles/claude/memory" "$HOMEDIR/.pi/agent/memory/public/memory"
-    link_directory "$THISDIR/agentfiles/pi/memory/projects" "$HOMEDIR/.pi/agent/memory/public/projects"
   fi
 }
 

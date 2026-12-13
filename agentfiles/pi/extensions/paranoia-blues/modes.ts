@@ -8,7 +8,7 @@
 //
 //   manual     every ask goes to the user.
 //   auto-edit  edit and write inside the project run; everything else goes to the user.
-//   auto-run   auto-edit, plus shell commands that matched only the rulebook's catch-all.
+//   auto-run   auto-edit, web lookups, selected MCP server tools, and plain catch-all shell units.
 //              A command a named rule asked about (`git *`, ...) still goes to the user.
 //
 // Set with `pi --perm <mode>` or `/perm <mode>`, or cycled with Shift+Tab; default manual. Per
@@ -32,6 +32,10 @@ interface AskingUnit {
 }
 
 interface AskDetails {
+  toolName?: string;
+  origin?: { layer: string };
+  forwarding?: unknown;
+  ruleFloor?: string;
   path?: string;
   target?: string;
   accessIntent?: { surface: string; matchValues?: string[]; askingUnits?: AskingUnit[] };
@@ -53,6 +57,8 @@ const Modes: readonly Mode[] = ["manual", "auto-edit", "auto-run"];
 const FlagName = "perm";
 const ReviewerName = "paranoia-blues";
 const EditSurfaces = new Set(["edit", "write"]);
+const WebTools = new Set(["web_search", "fetch_content", "get_search_content"]);
+const McpToolsFlag = "auto-run-mcp-tools";
 const CatchAll = "*";
 const CycleKey = "shift+tab";
 // Footer text per mode: a pause sign while every ask comes to the user, a play sign once some
@@ -128,10 +134,41 @@ function isPlainCatchAll(unit: AskingUnit): boolean {
   return !firstWord.includes("/");
 }
 
-function review(details: AskDetails, mode: Mode, cwd: string): Verdict {
+// Grant only the local tool gate's default ask, never a path gate, explicit rule or forwarded ask.
+function isAutoRunNetworkTool(
+  details: AskDetails,
+  pi: ExtensionAPI,
+  mcpTools: ReadonlySet<string>,
+): boolean {
+  if (details.origin?.layer !== "default" || details.ruleFloor || details.forwarding) return false;
+  const name = details.toolName;
+  const surface = details.accessIntent?.surface;
+  if (!name || !surface) return false;
+  const web = surface === name && WebTools.has(name);
+  if (!web && !(surface === "mcp" && mcpTools.has(name))) return false;
+
+  const tool = pi.getAllTools().find((entry) => entry.name === name);
+  if (!tool || tool.sourceInfo.scope !== "user") return false;
+  if (web) return tool.sourceInfo.source === "npm:@kvidzibo/pi-web-access@0.3.0";
+  // The gateway also installs servers and saves scripts. Only a concrete tool registered by
+  // the pinned adapter under a server namespace qualifies, never its local script namespace.
+  const namespace = tool.namespace?.name;
+  return tool.sourceInfo.source === "npm:pi-mcp-adapter@7.0.1" && namespace !== undefined &&
+    namespace.startsWith("mcp__") && namespace !== "mcp__script" && name.startsWith(`${namespace}__`);
+}
+
+function review(
+  details: AskDetails,
+  mode: Mode,
+  cwd: string,
+  pi: ExtensionAPI,
+  mcpTools: ReadonlySet<string>,
+): Verdict {
   if (mode === "manual") return { kind: "defer" };
   if (isProjectEdit(details, cwd)) return { kind: "allow" };
-  if (mode !== "auto-run" || details.accessIntent?.surface !== "bash") return { kind: "defer" };
+  if (mode !== "auto-run") return { kind: "defer" };
+  if (isAutoRunNetworkTool(details, pi, mcpTools)) return { kind: "allow" };
+  if (details.accessIntent?.surface !== "bash") return { kind: "defer" };
 
   // A chain is approved unit by unit; what is left over is what the user gets asked about.
   const units = details.accessIntent.askingUnits ?? [];
@@ -147,6 +184,7 @@ function review(details: AskDetails, mode: Mode, cwd: string): Verdict {
  */
 export function registerModes(pi: ExtensionAPI): void {
   let mode: Mode = "manual";
+  const mcpTools = new Set<string>();
   let cwd = process.cwd();
   let detach: (() => void) | undefined;
 
@@ -175,11 +213,21 @@ export function registerModes(pi: ExtensionAPI): void {
     default: "manual",
   });
 
+  pi.registerFlag(McpToolsFlag, {
+    description: "Exact MCP server tool names to allow in auto-run (comma-separated; no wildcards)",
+    type: "string",
+  });
+
   // Every session start (also /new, /resume, /reload) goes back to the flag's mode.
   pi.on("session_start", (_event, ctx) => {
     const requested = pi.getFlag(FlagName);
     mode = isMode(requested) ? requested : "manual";
     cwd = ctx.cwd;
+    mcpTools.clear();
+    const selected = pi.getFlag(McpToolsFlag);
+    if (typeof selected === "string") {
+      for (const name of selected.split(",")) mcpTools.add(name.trim());
+    }
     showMode(ctx);
   });
 
@@ -190,7 +238,7 @@ export function registerModes(pi: ExtensionAPI): void {
     try {
       detach = engineService(sessionId)?.registerAuthorizer(ReviewerName, async (details) => {
         try {
-          return review(details, mode, cwd);
+          return review(details, mode, cwd, pi, mcpTools);
         } catch {
           // In doubt, the user decides.
           return { kind: "defer" };

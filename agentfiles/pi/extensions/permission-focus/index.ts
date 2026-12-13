@@ -1,0 +1,112 @@
+// Let the user finish typing before the permission engine presents its normal dialogs.
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
+import { FocusQueue, type FocusRequest, type FocusVerdict } from "./queue.ts";
+
+const Name = "permission-focus";
+const Sequence = "\\r";
+const RecentInputMs = 750;
+// Session service published by @gotgenes/pi-permission-system 51.1.0. The extensions need
+// not resolve each other's npm dependencies from their independently symlinked directories.
+const Services = Symbol.for("@gotgenes/pi-permission-system:session-services");
+interface PermissionService {
+  registerAuthorizer(name: string, review: (request: FocusRequest) => Promise<FocusVerdict>): () => void;
+}
+
+export default function permissionFocus(pi: ExtensionAPI): void {
+  let session: ReturnType<typeof startSession> | undefined;
+  pi.on("session_start", (_event, ctx) => {
+    session = startSession(ctx);
+    session.attach(); // The engine may already have emitted ready in its session_start handler.
+  });
+  pi.events.on("permissions:ready", (data) => {
+    if (session && session.id === (data as { sessionId?: string } | null)?.sessionId) session.attach();
+  });
+  pi.events.on("permissions:decision", (data) => {
+    const id = (data as { requestId?: string } | null)?.requestId;
+    if (id) session?.queue.finish(id);
+  });
+  pi.on("message_end", ({ message }) => {
+    if (message.role !== "assistant") return;
+    const calls = message.content.filter((part) => part.type === "toolCall");
+    session?.queue.beginBatch(calls.map((call) => call.id));
+  });
+  pi.on("tool_execution_start", ({ parentToolCallId, toolCallId }) => {
+    if (parentToolCallId) session?.queue.startNestedCall(parentToolCallId, toolCallId);
+  });
+  pi.on("tool_execution_end", (event) => session?.queue.finishTool(event.toolCallId));
+  pi.on("turn_end", () => session?.queue.endBatch());
+  pi.on("session_shutdown", () => {
+    session?.close();
+    session = undefined;
+  });
+  pi.registerCommand("review-permissions", {
+    description: "Open pending permission dialogs without approving any request",
+    handler: async () => { session?.queue.review(); },
+  });
+}
+
+function startSession(ctx: ExtensionContext) {
+  const id = ctx.sessionManager.getSessionId();
+  const interactive = ctx.mode === "tui";
+  let lastInput = 0;
+  let reviewing = false;
+  let leader: { draft: string } | undefined;
+  const queue = new FocusQueue((count, holding, unfinished) => {
+    reviewing = count > 0 && !holding;
+    if (!holding) leader = undefined;
+    if (!count && !unfinished) {
+      ctx.ui.setStatus(Name, undefined);
+      ctx.ui.notify("0 permissions pending. Ready to type.", "info");
+      return;
+    }
+    const parts = [`${count} permission${count === 1 ? "" : "s"} pending`];
+    if (holding) parts.push(`${Sequence} to review`);
+    else if (count) parts.push("reviewing");
+    if (unfinished) parts.push(`${unfinished} batch call${unfinished === 1 ? "" : "s"} unfinished`);
+    ctx.ui.setStatus(Name, parts.join(" · "));
+  });
+
+  const unsubscribe = interactive ? ctx.ui.onTerminalInput((data) => {
+    if (isKeyRelease(data) || reviewing) return undefined;
+    lastInput = Date.now();
+    const previous = leader;
+    leader = undefined;
+    if (!queue.waitingForReview) return undefined;
+    if (matchesKey(data, "\\")) {
+      leader = { draft: ctx.ui.getEditorText() };
+    } else if (previous && matchesKey(data, "r")) {
+      // Let the focused component handle both keys. A paste, picker or consumed shortcut
+      // must not trigger review. Restore the main draft only if those keys landed at its end.
+      queueMicrotask(() => {
+        if (!queue.waitingForReview || ctx.ui.getEditorText() !== previous.draft + Sequence) return;
+        ctx.ui.setEditorText(previous.draft);
+        queue.review();
+      });
+    }
+    return undefined;
+  }) : undefined;
+
+  let detach: (() => void) | undefined;
+  return {
+    id,
+    queue,
+    attach() {
+      if (detach) return;
+      const services = (globalThis as Record<symbol, unknown>)[Services];
+      if (!(services instanceof Map)) return;
+      const service = services.get(id) as PermissionService | undefined;
+      detach = service?.registerAuthorizer(Name, async (request) => {
+        if (!interactive) return { kind: "defer" };
+        const composing = ctx.ui.getEditorText() !== "" || Date.now() - lastInput < RecentInputMs;
+        return queue.enter(request, composing, ctx.signal);
+      });
+    },
+    close() {
+      queue.close(); // Deny any still-parked asks; never release them into a replacement session.
+      unsubscribe?.();
+      detach?.();
+      if (interactive) ctx.ui.setStatus(Name, undefined);
+    },
+  };
+}

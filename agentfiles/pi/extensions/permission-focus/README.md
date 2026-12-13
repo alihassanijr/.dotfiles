@@ -1,0 +1,36 @@
+# Permission focus
+
+Controls when Pi's permission dialog opens, not which tools may run. The rulebook puts this
+reviewer **after** `paranoia-blues`. A policy deny still denies; a mode that already allowed a
+call doesn't need a second review. Non-TUI sessions pass through to the normal engine.
+
+- With an empty, idle editor, the normal dialog opens immediately.
+- With a draft or input in the preceding 750 ms, the ask stays blocked. The footer shows the
+  pending count. Waiting longer does not open it. Ordinary typing and Enter stay in the editor.
+- Type `\r` (backslash followed by lowercase `r`, no Enter) at the **end** of the draft, or
+  use `/review-permissions` from an empty editor. This hands the batch to the engine's own
+  serialized dialog queue; each prompt still needs its normal decision. Pi checks tool calls
+  one at a time even in parallel execution mode. Releasing A also opens review for B if both
+  were announced in the same assistant message. Their nested tool calls are part of that batch.
+- The footer counts unanswered permission requests separately from unfinished batch calls.
+  Between checks it can say `0 permissions pending · 1 batch call unfinished`: another dialog
+  may still open. `Ready to type` waits until the released batch ends. Unfinished calls are
+  not predictions of future dialogs; a call can take time to run after its final check.
+  The next batch checks the editor again. Aborting a run denies its parked asks; teardown denies
+  any still parked in that session. The engine owns prompts already shown and its dialog timeout.
+
+## Checking it
+
+After installation and reload, use a scratch session in `manual` mode. Ask Pi to request a
+harmless command that normally asks, then start a draft before the request arrives. Wait for
+`permissions pending`, type `\r`, and **deny** the request in the engine's own dialog. Check that
+the tool didn't run, the draft text is restored, and the count reaches zero. For a batch of two
+`printf` calls, release once, deny the first and allow the second. The second dialog should open
+without another `\r`, and `Ready to type` must not appear between them. Also try an empty idle
+editor and aborting while an ask is parked.
+
+Offline queue checks (no Pi process or provider; from the dotfiles repo):
+
+```sh
+node --test --test-reporter=spec agentfiles/pi/tests/permission-focus.test.ts
+```

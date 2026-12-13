@@ -3,7 +3,14 @@
   "packages": [
     "npm:@gotgenes/pi-permission-system@51.1.0",
     "npm:pi-mcp-adapter@7.0.1",
-    "npm:@kvidzibo/pi-web-access@0.3.0"
+    "npm:@kvidzibo/pi-web-access@0.3.0",
+    {
+      "source": "git:github.com/justmytwospence/pi-plugins@d5602676289a65474a8fcf26852bbd485eb42961",
+      "extensions": ["packages/pi-history-search/src/index.ts"],
+      "skills": [],
+      "prompts": [],
+      "themes": []
+    }
   ],
   "defaultThinkingLevel": "xhigh",
   "defaultTools": [

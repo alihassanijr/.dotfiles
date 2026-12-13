@@ -9,7 +9,8 @@
   // paranoia-blues answers the asks according to the session's mode (pi --perm, /perm):
   // manual = all asks reach you; auto-edit = in-project edits pass; auto-run = also shell
   // commands that matched only the bash catch-all. A named "ask" below always reaches you.
-  "authorizerChain": ["paranoia-blues"],
+  // Hold only the remaining asks while the user types; release them to the engine, not to the tool.
+  "authorizerChain": ["paranoia-blues", "permission-focus"],
 
   "permission": {
     // Anything no rule names.

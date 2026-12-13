@@ -4,13 +4,13 @@
 //
 // Scopes
 //   GLOBAL   every session      <agent dir>/memory/<layer>/MEMORY.md, memory/*.md
-//   PROJECT  by project NAME    <agent dir>/memory/<layer>/projects/<name>/MEMORY.md, memory/*.md
+//   PROJECT  by project NAME    <agent dir>/memory-projects/<name>/MEMORY.md, memory/*.md
 //   PATH     by working dir     <agent dir>/memory-paths/<mangled cwd>/MEMORY.md, memory/*.md
 //
 // A layer is one directory under <agent dir>/memory, linked there by a dotfiles repo's installer.
-// Nothing here names a layer: whatever is linked gets loaded. GLOBAL and PROJECT are tracked in
-// git by their repos; PATH is machine-local. The project is chosen with `pi --project <name>` or
-// `/project <name>`, never derived from the path, so every clone of a project shares it.
+// Only GLOBAL uses layers. PROJECT and PATH are machine-local unless the user symlinks them.
+// Projects are selected by name, not by cwd. `/project base feature` loads both in order;
+// feature wins on conflicts between the two. Clones on the same machine share their memory.
 //
 // Index format (MEMORY.md): lines above the first heading are ignored (they hold another
 // agent's scope rules), then `# Heading` sections of `- [Title](relative/path.md) hook` lines.
@@ -125,25 +125,21 @@ function renderIndex(rootDir: string, budget: Budget): string | undefined {
   return [listed.join("\n").trim(), ...inlined].join("\n\n");
 }
 
-function knownProjects(memoryRoot: string, layers: string[]): string[] {
-  const names = new Set<string>();
-  for (const layer of layers) {
-    for (const name of listDirs(path.join(memoryRoot, layer, "projects"))) names.add(name);
-  }
-  return [...names].sort();
+function projectMemoryRoot(): string {
+  return path.join(getAgentDir(), "memory-projects");
 }
 
-function rulesText(memoryRoot: string, pathDir: string, project: string | undefined): string {
-  const projectLine = project
-    ? `Active project: ${project}.`
-    : "No project is active. When the user names one, read " +
-      `${memoryRoot}/<layer>/projects/<name>/${IndexName} for every layer that has it.`;
+function rulesText(projectRoot: string, pathDir: string, projects: string[]): string {
+  const projectLine = projects.length > 0
+    ? `Active projects (last wins): ${projects.join(", ")}. Indexes: ${projectRoot}/<name>/${IndexName}.`
+    : `No project is active. When the user names one, read ${projectRoot}/<name>/${IndexName} if present.`;
   return [
     "Persistent memory from earlier sessions. Three scopes. On conflict the most specific wins:",
     "PATH, then PROJECT, then GLOBAL.",
-    "- GLOBAL: every session. PROJECT: one project by NAME, across all of its clones. Both are",
-    "  tracked in git by the user.",
-    "- PATH: this working directory only. Machine-local.",
+    "- GLOBAL: every session. Only GLOBAL uses layers and is tracked by default.",
+    "- PROJECT: selected names across local clones; later projects override earlier ones.",
+    "- PATH: this working directory only.",
+    "  Both are machine-local unless the user chooses to track and symlink them.",
     projectLine,
     "",
     "Reading",
@@ -156,7 +152,7 @@ function rulesText(memoryRoot: string, pathDir: string, project: string | undefi
     "Writing",
     "- NEVER create, edit or delete a GLOBAL or PROJECT memory without asking the user first and",
     "  getting a yes for that change.",
-    `- New memories go to PATH scope: one fact per file, ${pathDir}/memory/<kebab-name>.md,`,
+    `- Default to PATH for new memories: one fact per file, ${pathDir}/memory/<kebab-name>.md,`,
     `  plus one line in ${pathDir}/${IndexName}. Then ask whether to promote it.`,
     `- ${IndexName} needs a heading first ("# ALWAYS READ" or "# Context-dependent"); lines above`,
     "  the first heading are ignored. Entry line: `- [Title](memory/<file>.md) one-line hook`.",
@@ -168,41 +164,53 @@ function rulesText(memoryRoot: string, pathDir: string, project: string | undefi
   ].join("\n");
 }
 
-function buildSection(cwd: string, project: string | undefined): string {
+function buildSection(cwd: string, projects: string[]): string {
   const memoryRoot = path.join(getAgentDir(), "memory");
   const layers = listDirs(memoryRoot);
   const pathDir = pathMemoryDir(cwd);
   const budget: Budget = { remaining: InlineBudgetBytes };
-  const parts: string[] = [rulesText(memoryRoot, pathDir, project)];
+  const projectRoot = projectMemoryRoot();
+  const parts: string[] = [rulesText(projectRoot, pathDir, projects)];
 
   for (const layer of layers) {
     const rendered = renderIndex(path.join(memoryRoot, layer), budget);
     if (rendered) parts.push(`## GLOBAL, layer ${layer}\n${rendered}`);
   }
-  if (project) {
-    for (const layer of layers) {
-      const rendered = renderIndex(path.join(memoryRoot, layer, "projects", project), budget);
-      if (rendered) parts.push(`## PROJECT ${project}, layer ${layer}\n${rendered}`);
-    }
+  for (const project of projects) {
+    const rendered = renderIndex(path.join(projectRoot, project), budget);
+    if (rendered) parts.push(`## PROJECT ${project}\n${rendered}`);
   }
   const pathRendered = renderIndex(pathDir, budget);
   if (pathRendered) parts.push(`## PATH ${cwd}\n${pathRendered}`);
 
-  const projects = knownProjects(memoryRoot, layers);
-  if (projects.length > 0) parts.push(`Projects with memory: ${projects.join(", ")}.`);
+  const available = listDirs(projectRoot);
+  if (available.length > 0) parts.push(`Projects with memory: ${available.join(", ")}.`);
   return parts.join("\n\n");
 }
 
-// The `--project` flag wins; otherwise the last `/project` choice saved in this session.
-function startProject(pi: ExtensionAPI, ctx: ExtensionContext): string | undefined {
-  const flagged = pi.getFlag(FlagName);
-  if (typeof flagged === "string" && ProjectName.test(flagged)) return flagged;
+// `none` clears the entire list. Reject an invalid list rather than applying part of it.
+function parseProjects(text: string): string[] | undefined {
+  const names = text.trim().split(/\s+/);
+  if (names.length === 1 && names[0] === "none") return [];
+  if (names.some((name) => name === "none" || !ProjectName.test(name))) return undefined;
+  return new Set(names).size === names.length ? names : undefined;
+}
 
-  let saved: string | undefined;
+// The `--project` flag wins; otherwise the last `/project` choice saved in this session.
+function startProjects(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
+  const flagged = pi.getFlag(FlagName);
+  if (typeof flagged === "string") {
+    const selected = parseProjects(flagged);
+    if (selected) return selected;
+    if (ctx.hasUI) ctx.ui.notify(`Invalid --project list: ${flagged}`, "error");
+    return [];
+  }
+
+  let saved: string[] = [];
   for (const entry of ctx.sessionManager.getEntries()) {
     if (entry.type === "custom" && entry.customType === EntryType) {
       const name = (entry.data as { name?: unknown } | undefined)?.name;
-      saved = typeof name === "string" && ProjectName.test(name) ? name : undefined;
+      saved = typeof name === "string" ? parseProjects(name) ?? [] : [];
     }
   }
   return saved;
@@ -210,28 +218,28 @@ function startProject(pi: ExtensionAPI, ctx: ExtensionContext): string | undefin
 
 /** Registers the `--project` flag, `/project`, `/memory`, and the `user_memory` prompt section. */
 export default function memory(pi: ExtensionAPI): void {
-  let project: string | undefined;
+  let projects: string[] = [];
   let section = "";
 
   // Built once per session start or project change, so the prompt text stays stable (cached).
   const rebuild = (ctx: ExtensionContext): void => {
     try {
-      section = buildSection(ctx.cwd, project);
+      section = buildSection(ctx.cwd, projects);
     } catch (error) {
       // Memory must not take the session down. Load nothing and say so, never half of it.
       section = "";
       if (ctx.hasUI) ctx.ui.notify(`memory: failed to load (${String(error)})`, "error");
     }
-    if (ctx.hasUI) ctx.ui.setStatus("memory", project ? `mem: ${project}` : "mem");
+    if (ctx.hasUI) ctx.ui.setStatus("memory", projects.length ? `mem: ${projects.join(", ")}` : "mem");
   };
 
   pi.registerFlag(FlagName, {
-    description: "Project name whose memory to load (shared by all clones of the project)",
+    description: 'Project names in order, last wins (e.g. --project "dotfiles tooling")',
     type: "string",
   });
 
   pi.on("session_start", (_event, ctx) => {
-    project = startProject(pi, ctx);
+    projects = startProjects(pi, ctx);
     rebuild(ctx);
   });
 
@@ -240,21 +248,24 @@ export default function memory(pi: ExtensionAPI): void {
   });
 
   pi.registerCommand(FlagName, {
-    description: "Show or set the project whose memory is loaded (`none` clears it)",
+    description: "Show or replace the active project list (last wins; `none` clears it)",
     handler: async (args, ctx) => {
       const requested = args.trim();
       if (requested === "") {
-        ctx.ui.notify(`project: ${project ?? "none"}`, "info");
+        ctx.ui.notify(`projects (last wins): ${projects.join(" ") || "none"}`, "info");
         return;
       }
-      if (requested !== "none" && !ProjectName.test(requested)) {
-        ctx.ui.notify(`Invalid project name "${requested}"`, "error");
+      const selected = parseProjects(requested);
+      if (!selected) {
+        ctx.ui.notify("Use distinct project names separated by spaces, or `none` alone.", "error");
         return;
       }
-      project = requested === "none" ? undefined : requested;
-      pi.appendEntry(EntryType, { name: project ?? null });
+      projects = selected;
+      const names = projects.join(" ");
+      // The existing session entry stores text; a single saved name is already a valid list.
+      pi.appendEntry(EntryType, { name: names || null });
       rebuild(ctx);
-      ctx.ui.notify(`project: ${project ?? "none"} (applies from the next prompt)`, "info");
+      ctx.ui.notify(`projects: ${names || "none"} (applies from the next prompt)`, "info");
     },
   });
 
@@ -262,9 +273,11 @@ export default function memory(pi: ExtensionAPI): void {
     description: "Show which memory is loaded",
     handler: async (_args, ctx) => {
       const memoryRoot = path.join(getAgentDir(), "memory");
+      const projectRoot = projectMemoryRoot();
+      const projectDirs = projects.map((name) => path.join(projectRoot, name));
       const lines = [
-        `layers: ${listDirs(memoryRoot).join(", ") || "none"} (${memoryRoot})`,
-        `project: ${project ?? "none"}`,
+        `global layers: ${listDirs(memoryRoot).join(", ") || "none"} (${memoryRoot})`,
+        `projects (last wins): ${projectDirs.join(", ") || `none (${projectRoot})`}`,
         `path scope: ${pathMemoryDir(ctx.cwd)}`,
         `prompt section: ${Buffer.byteLength(section)} bytes`,
       ];
