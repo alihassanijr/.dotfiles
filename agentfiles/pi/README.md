@@ -35,8 +35,8 @@ Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessi
   (`installer/dependencies/node.sh`). To update: change the version, read its upgrade notes.
 - Rules: `permissions/config.json`. Allow / ask / deny per tool, path and shell command.
 - Modes and extra blocks: `extensions/paranoia-blues/` (its README).
-- While typing, `permission-focus` holds remaining asks. Type `\r` at the end of the draft to
-  review the pending batch. Every decision still goes through the engine.
+- While typing, `permission-focus` holds remaining asks until five seconds after the last input.
+  Type `\r` at the end of the draft for immediate review. Neither path grants permission.
 - No engine, no tools: if the engine is not loaded, paranoia-blues blocks every tool call.
 
 ## Montifier appearance
@@ -69,8 +69,14 @@ Up/Down scrolls through matches; Enter restores one for editing without sending 
 
 ## MCP
 
-`pi-mcp-adapter`, pinned in `settings.json`. Servers go in `~/.pi/agent/mcp.json`; this repo
-ships none. Every MCP call passes the permission rulebook.
+Pi's built-in MCP client uses `tool_search` for discovery. `settings.json` disables the built-in
+`codemode` extension. Keep server definitions and credentials out of this repo.
+
+In `~/.pi/agent/mcp.json`, set `"exposure": "deferred"` on each server and use `toolExposure`
+for frequent tools, e.g. `"toolExposure": { "lookup": "direct" }`. Use the server's original
+tool names, not Pi's `mcp__` prefix. Pi defaults new servers to `codemode` if exposure is omitted;
+use `--exposure deferred` with `pi mcp add`. Check the effective exposure in `/mcp`.
+Every call still passes the permission rulebook.
 
 ## Memory
 
@@ -85,7 +91,24 @@ ships none. Every MCP call passes the permission rulebook.
 `/project dotfiles tooling` replaces the active list with those two projects. On conflicts,
 `tooling` wins over `dotfiles`; PATH still wins over both, and both win over GLOBAL. At startup,
 pass the list as one argument: `pi --project "dotfiles tooling"`. `/project` shows the selection,
-`/project none` clears it, and `/memory` lists the selected project directories in order.
+`/project none` clears it, and `/memory` reports each project's directory and index status at
+last refresh. Selection alone does not mean the index loaded.
+
+In the TUI, `/project <names>` and an explicit `--project` at startup offer to create missing
+`memory/` directories and `MEMORY.md` indexes. Declining still selects the projects. Existing
+indexes are never overwritten. Restoring a saved selection and compacting do not create files.
+
+`save_memory` takes an explicit scope and a kebab-case slug, not a file path. PROJECT accepts
+an active project name (optional when only one is selected); GLOBAL requires a layer name.
+Read precedence never chooses a write target. A failed PROJECT save never falls back to PATH.
+For PROJECT and GLOBAL, the tool asks for confirmation of the specific change. This is separate
+from Pi's permission prompts: the tool calls `read`, `write` and `edit` through Pi, in sequence.
+
+Read the existing note before updating it with `replace: true`. The tool preserves its section;
+new entries default to `# Context-dependent` unless `alwaysRead: true`. It reports success with
+both paths only after checking the note and its index entry. The two writes are not atomic: if
+the index step fails, the note can remain on disk. After addressing the error, repeating the same
+save can repair the index without rewriting the note.
 
 Only GLOBAL is tracked by default. Its layers live under `~/.pi/agent/memory/`; this repo links
 `public`. PROJECT and PATH are machine-local. To track one, put its directory in a repo and

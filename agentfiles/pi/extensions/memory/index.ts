@@ -19,11 +19,14 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { contentText, StringEnum } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import {
   type ExtensionAPI,
   type ExtensionContext,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
+import { EmptyIndex, EntryLine, HeadingLine, IndexName, saveMemory } from "./save.ts";
 import { branchUsesTmnt, readTmnt, tmntRequest } from "./tmnt.ts";
 
 interface Budget {
@@ -33,12 +36,9 @@ interface Budget {
 const SectionName = "user_memory";
 const FlagName = "project";
 const EntryType = "memory-project";
-const IndexName = "MEMORY.md";
 // Bytes of ALWAYS READ files inlined per session. Entries past it stay listed with their path.
 const InlineBudgetBytes = 48 * 1024;
 
-const HeadingLine = /^#+\s+(.*)$/;
-const EntryLine = /^\s*-\s*\[([^\]]+)\]\(([^)]+)\)\s*(.*)$/;
 // Also keeps a project name from walking out of its directory.
 const ProjectName = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -80,13 +80,15 @@ function readWithin(filePath: string, budget: Budget): string | undefined {
 }
 
 // One memory directory rendered for the prompt: its index with absolute paths, then the full
-// text of its ALWAYS READ files. Undefined when there is no index or it lists nothing.
-function renderIndex(rootDir: string, budget: Budget): string | undefined {
+// text of its ALWAYS READ files. Keep the load status even when there is no text to inject.
+function renderIndex(rootDir: string, budget: Budget): { text?: string; status: string } {
   let indexText: string;
   try {
     indexText = fs.readFileSync(path.join(rootDir, IndexName), "utf-8");
-  } catch {
-    return undefined;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT") return { status: `cannot read ${IndexName} (${code})` };
+    return { status: isDirectory(rootDir) ? `missing ${IndexName}` : "missing directory" };
   }
 
   const listed: string[] = [];
@@ -122,12 +124,39 @@ function renderIndex(rootDir: string, budget: Budget): string | undefined {
     }
   }
 
-  if (entryCount === 0) return undefined;
-  return [listed.join("\n").trim(), ...inlined].join("\n\n");
+  if (entryCount === 0) return { status: "no indexed entries" };
+  return {
+    text: [listed.join("\n").trim(), ...inlined].join("\n\n"),
+    status: `${entryCount} indexed, ${inlined.length} inlined`,
+  };
 }
 
 function projectMemoryRoot(): string {
   return path.join(getAgentDir(), "memory-projects");
+}
+
+// Only explicit project selection offers setup. Loading saved names or compacting never writes.
+async function offerProjectSetup(names: string[], ctx: ExtensionContext): Promise<void> {
+  if (ctx.mode !== "tui") return;
+  const missing = names.map((name) => path.join(projectMemoryRoot(), name)).filter((dir) =>
+    !isDirectory(path.join(dir, "memory")) || !fs.existsSync(path.join(dir, IndexName)));
+  if (!missing.length) return;
+
+  const message = `Create missing memory/ and ${IndexName} under:\n${missing.join("\n")}\n` +
+    "Existing files stay intact. Choose No to select the projects without creating anything.";
+  if (!await ctx.ui.confirm("Initialize project memory?", message)) return;
+
+  for (const dir of missing) {
+    try {
+      fs.mkdirSync(path.join(dir, "memory"), { recursive: true, mode: 0o700 });
+      const index = path.join(dir, IndexName);
+      if (!fs.existsSync(index)) {
+        fs.writeFileSync(index, EmptyIndex, { flag: "wx", mode: 0o600 });
+      }
+    } catch (error) {
+      ctx.ui.notify(`Could not initialize ${dir}: ${String(error)}`, "error");
+    }
+  }
 }
 
 function rulesText(projectRoot: string, pathDir: string, projects: string[]): string {
@@ -151,10 +180,17 @@ function rulesText(projectRoot: string, pathDir: string, projects: string[]): st
     "  that it still exists before relying on it.",
     "",
     "Writing",
-    "- NEVER create, edit or delete a GLOBAL or PROJECT memory without asking the user first and",
-    "  getting a yes for that change.",
-    `- Default to PATH for new memories: one fact per file, ${pathDir}/memory/<kebab-name>.md,`,
-    `  plus one line in ${pathDir}/${IndexName}. Then ask whether to promote it.`,
+    "- Use save_memory for new notes and updates. Its confirmation asks for the user's yes for",
+    "  that specific PROJECT or GLOBAL change. Never bypass a refusal with other tools.",
+    "- Report success only with the verified scope, note and index paths returned by save_memory.",
+    "  If it fails, report the error and any partial save. Never silently retry at another scope.",
+    "- Use the requested scope. Never substitute PATH if PROJECT is missing, denied or unclear.",
+    "  For PROJECT use the named project or the sole active one. Otherwise ask which project;",
+    "  read precedence does not choose the write target. A project selection is not consent.",
+    `- PROJECT root: ${projectRoot}/<name>/ (one project, not the list).`,
+    `- PATH root: ${pathDir}/. Only default to PATH and offer promotion if no scope was given.`,
+    `- Under the chosen root, save one fact in memory/<kebab-name>.md and index it in ${IndexName}.`,
+    "  Use the existing slug for updates; read the old note first and set replace: true.",
     `- ${IndexName} needs a heading first ("# ALWAYS READ" or "# Context-dependent"); lines above`,
     "  the first heading are ignored. Entry line: `- [Title](memory/<file>.md) one-line hook`.",
     "- File: frontmatter with name, description and metadata.type (user | feedback | project |",
@@ -165,7 +201,10 @@ function rulesText(projectRoot: string, pathDir: string, projects: string[]): st
   ].join("\n");
 }
 
-function buildSection(cwd: string, projects: string[]): string {
+function buildSection(cwd: string, projects: string[]): {
+  section: string;
+  projectDetails: string[];
+} {
   const memoryRoot = path.join(getAgentDir(), "memory");
   const layers = listDirs(memoryRoot);
   const pathDir = pathMemoryDir(cwd);
@@ -174,19 +213,24 @@ function buildSection(cwd: string, projects: string[]): string {
   const parts: string[] = [rulesText(projectRoot, pathDir, projects)];
 
   for (const layer of layers) {
-    const rendered = renderIndex(path.join(memoryRoot, layer), budget);
-    if (rendered) parts.push(`## GLOBAL, layer ${layer}\n${rendered}`);
+    const { text } = renderIndex(path.join(memoryRoot, layer), budget);
+    if (text) parts.push(`## GLOBAL, layer ${layer}\n${text}`);
   }
+  const projectDetails: string[] = [];
   for (const project of projects) {
-    const rendered = renderIndex(path.join(projectRoot, project), budget);
-    if (rendered) parts.push(`## PROJECT ${project}\n${rendered}`);
+    const dir = path.join(projectRoot, project);
+    const { text, status } = renderIndex(dir, budget);
+    const missing = isDirectory(path.join(dir, "memory")) ? "" : "; missing memory/";
+    const detail = `${dir}: ${status}${missing}`;
+    projectDetails.push(detail);
+    parts.push(`## PROJECT ${project}\n${detail}${text ? `\n${text}` : ""}`);
   }
-  const pathRendered = renderIndex(pathDir, budget);
-  if (pathRendered) parts.push(`## PATH ${cwd}\n${pathRendered}`);
+  const { text } = renderIndex(pathDir, budget);
+  if (text) parts.push(`## PATH ${cwd}\n${text}`);
 
   const available = listDirs(projectRoot);
-  if (available.length > 0) parts.push(`Projects with memory: ${available.join(", ")}.`);
-  return parts.join("\n\n");
+  if (available.length > 0) parts.push(`Project directories: ${available.join(", ")}.`);
+  return { section: parts.join("\n\n"), projectDetails };
 }
 
 // `none` clears the entire list. Reject an invalid list rather than applying part of it.
@@ -221,6 +265,7 @@ function startProjects(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
 export default function memory(pi: ExtensionAPI): void {
   let projects: string[] = [];
   let section = "";
+  let projectDetails: string[] = [];
   let skill = "";
   let useTmnt = true;
   let stopRequestPatch: (() => void) | undefined;
@@ -232,10 +277,11 @@ export default function memory(pi: ExtensionAPI): void {
   // Keep prompt text stable between session start, project changes and compactions.
   const rebuild = (ctx: ExtensionContext): void => {
     try {
-      section = buildSection(ctx.cwd, projects);
+      ({ section, projectDetails } = buildSection(ctx.cwd, projects));
     } catch (error) {
       // Memory must not take the session down. Load nothing and say so, never half of it.
       section = "";
+      projectDetails = ["memory failed to load"];
       if (ctx.hasUI) ctx.ui.notify(`memory: failed to load (${String(error)})`, "error");
     }
     if (ctx.hasUI) ctx.ui.setStatus("memory", projects.length ? `mem: ${projects.join(", ")}` : undefined);
@@ -252,8 +298,11 @@ export default function memory(pi: ExtensionAPI): void {
     useTmnt = branchUsesTmnt(ctx);
   };
 
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", async (event, ctx) => {
     projects = startProjects(pi, ctx);
+    if (event.reason === "startup" && typeof pi.getFlag(FlagName) === "string") {
+      await offerProjectSetup(projects, ctx);
+    }
     refresh(ctx);
   });
   pi.on("session_tree", (_event, ctx) => { useTmnt = branchUsesTmnt(ctx); });
@@ -287,6 +336,48 @@ export default function memory(pi: ExtensionAPI): void {
     Object.assign(event.systemPromptOptions.sections, promptSections());
   });
 
+  pi.registerTool({
+    name: "save_memory",
+    label: "Save memory",
+    description: "Save and verify a scoped note and its MEMORY.md entry. PROJECT requires an " +
+      "active project; GLOBAL requires an existing layer. No scope fallback.",
+    exposure: "model-only",
+    executionMode: "sequential",
+    reachesTools: () => ["read", "write", "edit"],
+    parameters: Type.Object({
+      scope: StringEnum(["PROJECT", "PATH", "GLOBAL"] as const),
+      project: Type.Optional(Type.String({ description: "Required if multiple projects are active" })),
+      layer: Type.Optional(Type.String({ description: "GLOBAL only, e.g. public" })),
+      slug: Type.String({ description: "Kebab-case filename stem, without .md" }),
+      title: Type.String(),
+      description: Type.String({ description: "One-line index hook" }),
+      kind: StringEnum(["feedback", "project", "reference", "user"] as const),
+      body: Type.String({ description: "Markdown without frontmatter" }),
+      alwaysRead: Type.Optional(Type.Boolean({ description: "Default false; omit to keep section" })),
+      replace: Type.Optional(Type.Boolean({ description: "Replace an existing note after reading it" })),
+    }, { additionalProperties: false }),
+    async execute(_id, request, signal, _update, ctx) {
+      const globalRoot = path.join(getAgentDir(), "memory");
+      const verified = await saveMemory(request, {
+        pathDir: pathMemoryDir(ctx.cwd),
+        projectRoot: projectMemoryRoot(),
+        projects,
+        globalRoot,
+        layers: listDirs(globalRoot),
+        confirm: async (title, message) => ctx.hasUI && ctx.ui.confirm(title, message),
+        invoke: async (tool, args) => {
+          signal?.throwIfAborted();
+          const outcome = await ctx.executeTool(tool, args, { signal });
+          const text = contentText(outcome.result.content);
+          if (outcome.isError) throw new Error(`${tool} ${args.path}: ${text}`);
+          return text;
+        },
+      });
+      rebuild(ctx);
+      return { content: [{ type: "text", text: `Verified ${verified}` }], details: undefined };
+    },
+  });
+
   pi.registerCommand(FlagName, {
     description: "Show or replace the active project list (last wins; `none` clears it)",
     handler: async (args, ctx) => {
@@ -300,12 +391,14 @@ export default function memory(pi: ExtensionAPI): void {
         ctx.ui.notify("Use distinct project names separated by spaces, or `none` alone.", "error");
         return;
       }
+      await offerProjectSetup(selected, ctx);
       projects = selected;
       const names = projects.join(" ");
       // The existing session entry stores text; a single saved name is already a valid list.
       pi.appendEntry(EntryType, { name: names || null });
       rebuild(ctx);
-      ctx.ui.notify(`projects: ${names || "none"} (applies from the next prompt)`, "info");
+      const notice = `Selected: ${names || "none"} (applies from the next prompt)`;
+      ctx.ui.notify([notice, ...projectDetails].join("\n"), "info");
     },
   });
 
@@ -313,11 +406,10 @@ export default function memory(pi: ExtensionAPI): void {
     description: "Show which memory is loaded",
     handler: async (_args, ctx) => {
       const memoryRoot = path.join(getAgentDir(), "memory");
-      const projectRoot = projectMemoryRoot();
-      const projectDirs = projects.map((name) => path.join(projectRoot, name));
       const lines = [
         `global layers: ${listDirs(memoryRoot).join(", ") || "none"} (${memoryRoot})`,
-        `projects (last wins): ${projectDirs.join(", ") || `none (${projectRoot})`}`,
+        `projects at last refresh (last wins): ${projects.join(", ") || "none"}`,
+        ...projectDetails,
         `path scope: ${pathMemoryDir(ctx.cwd)}`,
         `prompt section: ${Buffer.byteLength(section)} bytes`,
       ];

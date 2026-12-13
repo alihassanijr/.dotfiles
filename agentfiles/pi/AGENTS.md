@@ -8,9 +8,16 @@ Memory arrives in the `user_memory` section of the system prompt. Its rules are 
 "ALWAYS READ" entry is already inlined there: treat it as read. Do not go looking for memory
 anywhere else.
 
-**NEVER write, edit, or create a GLOBAL or PROJECT memory without asking the user explicitly first
-and getting a yes.** Default for any new memory: PATH scope (the directory `user_memory` names),
-then ask the user whether to promote it.
+**NEVER create, edit or delete a GLOBAL or PROJECT memory without asking the user explicitly
+first and getting a yes for that change.** Ask once, not again for the same confirmed change.
+Use `save_memory` for notes and updates. Its PROJECT/GLOBAL confirmation is the per-change
+question; do not ask again in chat. A file-access approval is separate from memory consent.
+Only claim a save after verification. Report the scope and both returned paths. If blocked,
+report what failed; do not switch tools or scope to get around a refusal.
+
+Honor the requested scope. For PROJECT, use the named project or the sole active one; if unsure,
+ask which project. Never substitute PATH for PROJECT, even if a directory is missing or access
+fails. Default to PATH and offer promotion only when the user specified no scope.
 This applies to every session, every mode, every "small fix". No exceptions.
 
 ## General rules

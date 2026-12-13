@@ -5,7 +5,6 @@ import { FocusQueue, type FocusRequest, type FocusVerdict } from "./queue.ts";
 
 const Name = "permission-focus";
 const Sequence = "\\r";
-const RecentInputMs = 750;
 // Session service published by @gotgenes/pi-permission-system 51.1.0. The extensions need
 // not resolve each other's npm dependencies from their independently symlinked directories.
 const Services = Symbol.for("@gotgenes/pi-permission-system:session-services");
@@ -49,7 +48,6 @@ export default function permissionFocus(pi: ExtensionAPI): void {
 function startSession(ctx: ExtensionContext) {
   const id = ctx.sessionManager.getSessionId();
   const interactive = ctx.mode === "tui";
-  let lastInput = 0;
   let reviewing = false;
   let leader: { draft: string } | undefined;
   const queue = new FocusQueue((count, holding, unfinished) => {
@@ -57,10 +55,9 @@ function startSession(ctx: ExtensionContext) {
     if (!holding) leader = undefined;
     if (!count && !unfinished) {
       ctx.ui.setStatus(Name, undefined);
-      ctx.ui.notify("0 permissions pending. Ready to type.", "info");
       return;
     }
-    const parts = [`${count} permission${count === 1 ? "" : "s"} pending`];
+    const parts = count ? [`${count} permission${count === 1 ? "" : "s"} pending`] : [];
     if (holding) parts.push(`${Sequence} to review`);
     else if (count) parts.push("reviewing");
     if (unfinished) parts.push(`${unfinished} batch call${unfinished === 1 ? "" : "s"} unfinished`);
@@ -69,7 +66,9 @@ function startSession(ctx: ExtensionContext) {
 
   const unsubscribe = interactive ? ctx.ui.onTerminalInput((data) => {
     if (isKeyRelease(data) || reviewing) return undefined;
-    lastInput = Date.now();
+    // Mouse reports and terminal focus changes are not typing. Leave them to the TUI.
+    if (data.startsWith("\x1b[<") || data === "\x1b[I" || data === "\x1b[O") return undefined;
+    queue.noteInput();
     const previous = leader;
     leader = undefined;
     if (!queue.waitingForReview) return undefined;
@@ -98,8 +97,7 @@ function startSession(ctx: ExtensionContext) {
       const service = services.get(id) as PermissionService | undefined;
       detach = service?.registerAuthorizer(Name, async (request) => {
         if (!interactive) return { kind: "defer" };
-        const composing = ctx.ui.getEditorText() !== "" || Date.now() - lastInput < RecentInputMs;
-        return queue.enter(request, composing, ctx.signal);
+        return queue.enter(request, ctx.ui.getEditorText() !== "", ctx.signal);
       });
     },
     close() {

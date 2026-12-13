@@ -15,13 +15,13 @@ The engine's rules are in `../../permissions/config.json`. Not a sandbox.
 In `auto-run`, a default ask for `web_search`, `fetch_content`, or `get_search_content` from the
 pinned web package runs without a prompt. Other modes and explicit policy rules are unchanged.
 
-For MCP, name individual adapter-registered server tools when launching Pi. For example, if a
-configured documentation server exposes `mcp__docs__lookup`:
+For native MCP, name individual tools configured with `direct` exposure when launching Pi.
+For example, if a configured documentation server exposes `mcp__docs__lookup`:
 
 ```sh
 pi --perm auto-run --auto-run-mcp-tools mcp__docs__lookup
 ```
 
-Use comma-separated exact Pi tool names; the default is none. Call the named tool directly.
-Selecting it does not authorize an entire server, the shared `mcp` gateway, a namespace proxy,
-local scripts, installation, or authentication. The adapter's own consent checks still apply.
+Use comma-separated exact Pi tool names; the default is none. Exposure alone grants no permission.
+The flag does not authorize discovery, deferred tools or an entire server. Check `/mcp` before
+opting in: the name identifies a tool, not a URL, and trusted projects can override servers.

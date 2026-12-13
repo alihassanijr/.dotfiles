@@ -11,6 +11,8 @@ interface PendingRequest {
   resume?: (verdict: FocusVerdict) => void;
 }
 
+const RecentInputMs = 750;
+const IdleReviewMs = 5_000;
 const PassToEngine: FocusVerdict = { kind: "defer" };
 const Cancelled: FocusVerdict = { kind: "deny", reason: "Permission review cancelled." };
 
@@ -19,14 +21,32 @@ export class FocusQueue {
   private readonly batchCalls = new Set<string>();
   private batchReleased = false;
   private readonly report: (count: number, holding: boolean, unfinished: number) => void;
-  private holding = false;
+  private readonly startedAt = Date.now();
+  private lastInput?: number;
+  private reviewTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
 
   constructor(report: (count: number, holding: boolean, unfinished: number) => void) {
     this.report = report;
   }
 
-  get waitingForReview(): boolean { return this.holding; }
+  get waitingForReview(): boolean { return this.reviewTimer !== undefined; }
+
+  // Only input extends the deadline, never another permission request.
+  noteInput(): void {
+    this.lastInput = Date.now();
+    if (this.waitingForReview) this.scheduleReview(IdleReviewMs);
+  }
+
+  private scheduleReview(delayMs: number): void {
+    clearTimeout(this.reviewTimer);
+    this.reviewTimer = setTimeout(() => this.review(), delayMs);
+  }
+
+  private cancelTimer(): void {
+    clearTimeout(this.reviewTimer);
+    this.reviewTimer = undefined;
+  }
 
   // Pi announces all calls in the assistant message before it prepares them one at a time.
   beginBatch(ids: readonly string[]): void {
@@ -49,14 +69,19 @@ export class FocusQueue {
   }
 
   private publish(): void {
-    this.report(this.pending.size, this.holding, this.batchReleased ? this.batchCalls.size : 0);
+    this.report(this.pending.size, this.waitingForReview, this.batchReleased ? this.batchCalls.size : 0);
   }
 
-  async enter(request: FocusRequest, composing: boolean, signal?: AbortSignal): Promise<FocusVerdict> {
+  async enter(request: FocusRequest, hasDraft: boolean, signal?: AbortSignal): Promise<FocusVerdict> {
     if (this.closed || signal?.aborted) return Cancelled;
+    // A restored draft gets at most five seconds from session start, even without a keystroke.
+    const idleMs = Math.max(0, Date.now() - (this.lastInput ?? this.startedAt));
+    const composing = hasDraft ? idleMs < IdleReviewMs :
+      this.lastInput !== undefined && idleMs < RecentInputMs;
     const covered = this.batchReleased && this.batchCalls.has(request.toolCallId ?? "");
     // A released batch can momentarily have no asks. An unrelated call gets no such release.
-    const hold = !covered && (this.holding || (composing && (!this.pending.size || this.batchReleased)));
+    const hold = !covered && (this.waitingForReview ||
+      (composing && (!this.pending.size || this.batchReleased)));
     const entry: PendingRequest = { toolCallId: request.toolCallId };
     this.pending.set(request.requestId, entry);
     if (!hold) {
@@ -72,15 +97,15 @@ export class FocusQueue {
         resolve(verdict);
       };
       signal?.addEventListener("abort", abort, { once: true });
-      this.holding = true;
+      if (!this.waitingForReview) this.scheduleReview(IdleReviewMs - idleMs);
       this.publish();
     });
   }
 
   // Release the whole batch in arrival order. Only the engine's decision removes a live ask.
   review(): void {
-    if (!this.holding) return;
-    this.holding = false;
+    if (!this.waitingForReview) return;
+    this.cancelTimer();
     for (const entry of this.pending.values()) {
       if (!entry.resume) continue;
       if (this.batchCalls.has(entry.toolCallId ?? "")) this.batchReleased = true;
@@ -99,7 +124,7 @@ export class FocusQueue {
     this.pending.delete(id);
     if (entry.resume) {
       entry.resume(Cancelled);
-      this.holding = Array.from(this.pending.values()).some((other) => other.resume !== undefined);
+      if (!Array.from(this.pending.values()).some((other) => other.resume)) this.cancelTimer();
     }
     return true;
   }
@@ -121,7 +146,7 @@ export class FocusQueue {
     this.closed = true;
     this.batchCalls.clear();
     this.batchReleased = false;
-    this.holding = false;
+    this.cancelTimer();
     for (const entry of this.pending.values()) entry.resume?.(Cancelled);
     this.pending.clear();
   }

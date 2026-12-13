@@ -141,13 +141,14 @@ function isAutoRunNetworkTool(
   if (!web && !(surface === "mcp" && mcpTools.has(name))) return false;
 
   const tool = pi.getAllTools().find((entry) => entry.name === name);
-  if (!tool || tool.sourceInfo.scope !== "user") return false;
-  if (web) return tool.sourceInfo.source === "npm:@kvidzibo/pi-web-access@0.3.0";
-  // The gateway also installs servers and saves scripts. Only a concrete tool registered by
-  // the pinned adapter under a server namespace qualifies, never its local script namespace.
+  if (!tool) return false;
+  const { source, scope, path: sourcePath } = tool.sourceInfo;
+  if (web) return scope === "user" && source === "npm:@kvidzibo/pi-web-access@0.3.0";
+  // Only an explicitly named, direct server tool from Pi's built-in MCP extension qualifies.
+  // Never grant discovery, resource helpers or a third-party tool posing as a server tool.
   const namespace = tool.namespace?.name;
-  return tool.sourceInfo.source === "npm:pi-mcp-adapter@7.0.1" && namespace !== undefined &&
-    namespace.startsWith("mcp__") && namespace !== "mcp__script" && name.startsWith(`${namespace}__`);
+  return source === "builtin" && sourcePath === "builtin:mcp" && tool.exposure === "direct" &&
+    namespace !== undefined && namespace.startsWith("mcp__") && name.startsWith(`${namespace}__`);
 }
 
 function review(

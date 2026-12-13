@@ -3,6 +3,72 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FocusQueue } from "../extensions/permission-focus/queue.ts";
 
+test("five seconds since typing releases the batch, not five seconds per ask", async (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const queue = new FocusQueue(() => {});
+  queue.beginBatch(["A", "B", "C"]);
+  queue.noteInput();
+  ctx.mock.timers.tick(4_000);
+  const first = queue.enter({ requestId: "first", toolCallId: "A" }, true);
+  ctx.mock.timers.tick(999);
+  const second = queue.enter({ requestId: "second", toolCallId: "B" }, true);
+  assert.equal(queue.waitingForReview, true);
+  ctx.mock.timers.tick(1);
+  assert.equal(queue.waitingForReview, false);
+  assert.equal((await first).kind, "defer");
+  assert.equal((await second).kind, "defer");
+  queue.finishTool("A");
+  queue.finishTool("B");
+  queue.noteInput();
+  assert.equal((await queue.enter({ requestId: "third", toolCallId: "C" }, true)).kind, "defer");
+  queue.close();
+});
+
+test("typing resets the deadline; an idle draft does not park the next ask", async (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const queue = new FocusQueue(() => {});
+  queue.noteInput();
+  const held = queue.enter({ requestId: "typing" }, false);
+  ctx.mock.timers.tick(4_999);
+  queue.noteInput();
+  ctx.mock.timers.tick(4_999);
+  assert.equal(queue.waitingForReview, true);
+  ctx.mock.timers.tick(1);
+  assert.equal(queue.waitingForReview, false);
+  assert.equal((await held).kind, "defer");
+  queue.finish("typing");
+  assert.equal((await queue.enter({ requestId: "idle-draft" }, true)).kind, "defer");
+  queue.finish("idle-draft");
+  queue.noteInput();
+  ctx.mock.timers.tick(750);
+  assert.equal((await queue.enter({ requestId: "empty" }, false)).kind, "defer");
+});
+
+test("manual review, cancellation and shutdown retire the old timer", async (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const reports: number[] = [];
+  const queue = new FocusQueue((count) => reports.push(count));
+  const manual = queue.enter({ requestId: "manual" }, true);
+  queue.review();
+  assert.equal((await manual).kind, "defer");
+  queue.finish("manual");
+  ctx.mock.timers.tick(1_000);
+  queue.noteInput();
+  const aborted = queue.enter({ requestId: "abort" }, true);
+  queue.finish("abort");
+  assert.equal((await aborted).kind, "deny");
+  ctx.mock.timers.tick(1_000);
+  queue.noteInput();
+  const next = queue.enter({ requestId: "next" }, true);
+  ctx.mock.timers.tick(4_000);
+  assert.equal(queue.waitingForReview, true);
+  queue.close();
+  assert.equal((await next).kind, "deny");
+  const count = reports.length;
+  ctx.mock.timers.tick(5_000);
+  assert.equal(reports.length, count);
+});
+
 test("one release hands every ask to the engine; only decisions decrement the count", async () => {
   const reports: string[] = [];
   const queue = new FocusQueue((count, held) => reports.push(`${count}:${held}`));
