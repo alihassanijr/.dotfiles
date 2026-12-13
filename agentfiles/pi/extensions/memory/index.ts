@@ -20,13 +20,20 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { contentText, StringEnum } from "@earendil-works/pi-ai";
+import { Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import {
   type ExtensionAPI,
   type ExtensionContext,
   getAgentDir,
+  withFileMutationQueue,
 } from "@earendil-works/pi-coding-agent";
-import { EmptyIndex, EntryLine, HeadingLine, IndexName, saveMemory } from "./save.ts";
+import { plain } from "../../shared/review-panel/panel.ts";
+import { extensionColor } from "../../shared/theme.ts";
+import { type FocusRequest, MemoryApprovals, type PolicyRequest } from "./approval.ts";
+import { showPreview } from "./preview.ts";
+import { EmptyIndex, EntryLine, HeadingLine, saveMemory } from "./save.ts";
+import { IndexName, localRoot, pathName, ProjectName } from "./storage.ts";
 import { branchUsesTmnt, readTmnt, tmntRequest } from "./tmnt.ts";
 
 interface Budget {
@@ -39,12 +46,9 @@ const EntryType = "memory-project";
 // Bytes of ALWAYS READ files inlined per session. Entries past it stay listed with their path.
 const InlineBudgetBytes = 48 * 1024;
 
-// Also keeps a project name from walking out of its directory.
-const ProjectName = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
 // Machine-local memory directory of one working directory.
 function pathMemoryDir(cwd: string): string {
-  return path.join(getAgentDir(), "memory-paths", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  return path.join(getAgentDir(), "memory-paths", pathName(cwd));
 }
 
 function isDirectory(target: string): boolean {
@@ -148,8 +152,9 @@ async function offerProjectSetup(names: string[], ctx: ExtensionContext): Promis
 
   for (const dir of missing) {
     try {
-      fs.mkdirSync(path.join(dir, "memory"), { recursive: true, mode: 0o700 });
-      const index = path.join(dir, IndexName);
+      const root = localRoot(getAgentDir(), "PROJECT", path.basename(dir));
+      fs.mkdirSync(path.join(root, "memory"), { recursive: true, mode: 0o700 });
+      const index = path.join(root, IndexName);
       if (!fs.existsSync(index)) {
         fs.writeFileSync(index, EmptyIndex, { flag: "wx", mode: 0o600 });
       }
@@ -180,8 +185,10 @@ function rulesText(projectRoot: string, pathDir: string, projects: string[]): st
     "  that it still exists before relying on it.",
     "",
     "Writing",
-    "- Use save_memory for new notes and updates. Its confirmation asks for the user's yes for",
-    "  that specific PROJECT or GLOBAL change. Never bypass a refusal with other tools.",
+    "- Use save_memory for notes and updates. Its preview owns approval; don't ask again in chat.",
+    "  GLOBAL and ALWAYS READ require a fresh yes. Ordinary PROJECT and PATH saves may use a",
+    "  session grant for that target. Only ordinary PATH can auto-save in auto-run.",
+    "  Never bypass a refusal with other tools. Ask explicitly before deleting any memory.",
     "- Report success only with the verified scope, note and index paths returned by save_memory.",
     "  If it fails, report the error and any partial save. Never silently retry at another scope.",
     "- Use the requested scope. Never substitute PATH if PROJECT is missing, denied or unclear.",
@@ -197,7 +204,7 @@ function rulesText(projectRoot: string, pathDir: string, projects: string[]): st
     "  reference), then the fact. For feedback and project add **Why:** and **How to apply:**.",
     "- Save only what changes behaviour in a later session and holds across sessions. Not task",
     "  status, not what the repo already records. Update instead of duplicating; when a memory",
-    "  turns out wrong, say so and fix or remove it (ask first outside PATH scope).",
+    "  turns out wrong, say so and use the same approval rules to correct it.",
   ].join("\n");
 }
 
@@ -263,6 +270,8 @@ function startProjects(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
 
 /** Registers the `--project` flag, `/project`, `/memory`, and the `user_memory` prompt section. */
 export default function memory(pi: ExtensionAPI): void {
+  const approvals = new MemoryApprovals();
+  let lifetime = new AbortController();
   let projects: string[] = [];
   let section = "";
   let projectDetails: string[] = [];
@@ -274,7 +283,7 @@ export default function memory(pi: ExtensionAPI): void {
     tmnt_skill: useTmnt ? skill : "TMNT mode is off at the user's request.",
   });
 
-  // Keep prompt text stable between session start, project changes and compactions.
+  // Keep prompt text stable between session start, project changes, saves and compactions.
   const rebuild = (ctx: ExtensionContext): void => {
     try {
       ({ section, projectDetails } = buildSection(ctx.cwd, projects));
@@ -298,7 +307,14 @@ export default function memory(pi: ExtensionAPI): void {
     useTmnt = branchUsesTmnt(ctx);
   };
 
+  pi.on("session_shutdown", () => {
+    lifetime.abort();
+    approvals.clear();
+  });
   pi.on("session_start", async (event, ctx) => {
+    lifetime.abort();
+    lifetime = new AbortController();
+    approvals.clear();
     projects = startProjects(pi, ctx);
     if (event.reason === "startup" && typeof pi.getFlag(FlagName) === "string") {
       await offerProjectSetup(projects, ctx);
@@ -343,7 +359,26 @@ export default function memory(pi: ExtensionAPI): void {
       "active project; GLOBAL requires an existing layer. No scope fallback.",
     exposure: "model-only",
     executionMode: "sequential",
-    reachesTools: () => ["read", "write", "edit"],
+    // The inline review owns the pending call. Don't echo its raw arguments in the transcript.
+    renderShell: "self",
+    renderCall: () => new Container(),
+    renderResult(result, { expanded }, theme, context) {
+      const text = plain(contentText(result.content));
+      const pad = context.outputPad;
+      if (context.isError) {
+        const fg = extensionColor(theme, "memory.error", "error");
+        return new Text(theme.style(`Memory: ${text}`, { fg }), pad, 0);
+      }
+      // Use the verified destination, including for older sessions and implicit project names.
+      const receipt = /^Verified (PROJECT|GLOBAL|PATH): (.+)\nIndex: .+$/.exec(text);
+      if (!receipt || expanded) return new Text(text, pad, 0);
+      const [, scope, note] = receipt;
+      const project = scope === "PROJECT" ? path.basename(path.dirname(path.dirname(note))) : "";
+      const layer = scope === "GLOBAL" ? context.args?.layer : "";
+      const target = [scope, project, layer, path.basename(note)].filter(Boolean).join(" · ");
+      const fg = extensionColor(theme, "memory.saved", "success");
+      return new TruncatedText(theme.style(`✓ Memory saved · ${plain(target)}`, { fg }), pad, 0);
+    },
     parameters: Type.Object({
       scope: StringEnum(["PROJECT", "PATH", "GLOBAL"] as const),
       project: Type.Optional(Type.String({ description: "Required if multiple projects are active" })),
@@ -356,21 +391,33 @@ export default function memory(pi: ExtensionAPI): void {
       alwaysRead: Type.Optional(Type.Boolean({ description: "Default false; omit to keep section" })),
       replace: Type.Optional(Type.Boolean({ description: "Replace an existing note after reading it" })),
     }, { additionalProperties: false }),
-    async execute(_id, request, signal, _update, ctx) {
-      const globalRoot = path.join(getAgentDir(), "memory");
+    async execute(toolCallId, request, runSignal, _update, ctx) {
+      const sessionId = ctx.sessionManager.getSessionId();
+      const signal = runSignal ? AbortSignal.any([runSignal, lifetime.signal]) : lifetime.signal;
+      const selected = projects;
       const verified = await saveMemory(request, {
-        pathDir: pathMemoryDir(ctx.cwd),
-        projectRoot: projectMemoryRoot(),
-        projects,
-        globalRoot,
-        layers: listDirs(globalRoot),
-        confirm: async (title, message) => ctx.hasUI && ctx.ui.confirm(title, message),
-        invoke: async (tool, args) => {
-          signal?.throwIfAborted();
-          const outcome = await ctx.executeTool(tool, args, { signal });
-          const text = contentText(outcome.result.content);
-          if (outcome.isError) throw new Error(`${tool} ${args.path}: ${text}`);
-          return text;
+        cwd: ctx.cwd,
+        agentDir: getAgentDir(),
+        projects: selected,
+        layers: listDirs(path.join(getAgentDir(), "memory")),
+        approvals,
+        queue: withFileMutationQueue,
+        policy: () => {
+          signal.throwIfAborted();
+          if (projects !== selected) throw new Error("Project selection changed during save.");
+          const query: PolicyRequest = { sessionId };
+          pi.events.emit("memory:policy", query);
+          if (!query.policy) throw new Error("Memory save blocked: no live policy or tool decision.");
+          return query.policy;
+        },
+        confirm: async (preview) => {
+          if (ctx.mode === "tui") {
+            const focus: FocusRequest = { sessionId, toolCallId, signal };
+            pi.events.emit("memory:focus", focus);
+            if (!focus.ready) throw new Error("Memory save blocked: permission-focus unavailable.");
+            if (!await focus.ready) return "no";
+          }
+          return showPreview(ctx, preview, signal);
         },
       });
       rebuild(ctx);

@@ -1,11 +1,16 @@
-// Compact Pi 1.9 regular-mode prompt layout. Touch only the mounted session, never prototypes.
+// Style Pi's transcript; compact prompts only in regular mode. Touch only the mounted session,
+// never prototypes.
 import { UserMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
-import { Container, Spacer, stripTerminalSequences, type Component, type TUI } from "@earendil-works/pi-tui";
+import {
+  Container, Spacer, stripTerminalSequences, type Component, type TUI,
+} from "@earendil-works/pi-tui";
+import { blockRenderer } from "./blocks.ts";
+import type { FileReview } from "./file-review.ts";
 
 // Native user-message marks the top and bottom padding rows as terminal prompt boundaries.
 const ZoneStart = "\x1b]133;A\x07";
 const ZoneEnd = "\x1b]133;B\x07\x1b]133;C\x07";
-type Render = UserMessageComponent["render"];
+type Render = Component["render"];
 
 function panelRenderer(message: UserMessageComponent, native: Render, theme: Theme): Render {
   let cached: { source: readonly string[]; width: number; rows: string[] } | undefined;
@@ -34,8 +39,8 @@ function panelRenderer(message: UserMessageComponent, native: Render, theme: The
 
 // The SDK exposes UserMessageComponent but no user-message renderer hook. Keep native Markdown,
 // wrapping, scrollback and message identity. Unknown host layouts retain native rendering.
-export function compactPrompts(tui: TUI, header: Component, theme: Theme): (() => void) | undefined {
-  if (tui.mode !== "regular") return;
+export function styleTranscript(tui: TUI, header: Component, theme: Theme,
+  reviews: FileReview): (() => void) | undefined {
   const index = tui.children.findIndex((node) => node instanceof Container &&
     node.children[0] instanceof Container && node.children[0].children.includes(header));
   if (index < 0) return;
@@ -44,13 +49,17 @@ export function compactPrompts(tui: TUI, header: Component, theme: Theme): (() =
   const chat = document instanceof Container ? document.children[2] : undefined;
   if (!(chat instanceof Container) || !(widgets instanceof Container)) return;
 
-  const panels = new WeakMap<UserMessageComponent, { native: Render; compact: Render }>();
+  const panels = new WeakMap<Component, { native: Render; styled: Render }>();
   const decorate = (item: Component): void => {
-    if (!(item instanceof UserMessageComponent) || panels.has(item)) return;
+    if (panels.has(item)) return;
     const native = item.render;
-    const compact = panelRenderer(item, native, theme);
-    panels.set(item, { native, compact });
-    item.render = compact;
+    let styled = blockRenderer(item, theme, tui, reviews);
+    if (tui.mode === "regular" && item instanceof UserMessageComponent) {
+      styled = panelRenderer(item, styled ?? native, theme);
+    }
+    if (!styled) return;
+    panels.set(item, { native, styled });
+    item.render = styled;
   };
   for (const item of chat.children) decorate(item);
   const add = chat.addChild;
@@ -61,15 +70,14 @@ export function compactPrompts(tui: TUI, header: Component, theme: Theme): (() =
   const render = widgets.render;
   const tight = (width: number) => widgets.children.length === 1 && widgets.children[0] instanceof Spacer
     ? [] : render.call(widgets, width);
-  widgets.render = tight;
+  if (tui.mode === "regular") widgets.render = tight;
   tui.requestRender();
   return () => {
     if (widgets.render === tight) widgets.render = render;
     if (chat.addChild === append) chat.addChild = add;
     for (const item of chat.children) {
-      if (!(item instanceof UserMessageComponent)) continue;
       const saved = panels.get(item);
-      if (saved && item.render === saved.compact) item.render = saved.native;
+      if (saved && item.render === saved.styled) item.render = saved.native;
     }
   };
 }

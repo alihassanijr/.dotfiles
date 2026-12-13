@@ -32,6 +32,12 @@ export class FocusQueue {
 
   get waitingForReview(): boolean { return this.reviewTimer !== undefined; }
 
+  // The engine's UI event identifies a request, not the tool row that produced it.
+  reviewingCall(requestId: string): string | undefined {
+    const entry = this.pending.get(requestId);
+    return entry && !entry.resume ? entry.toolCallId : undefined;
+  }
+
   // Only input extends the deadline, never another permission request.
   noteInput(): void {
     this.lastInput = Date.now();

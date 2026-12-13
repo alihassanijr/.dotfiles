@@ -6,7 +6,7 @@
 // `authorizerChain`): the engine hands it each "ask", and it says yes or passes the ask on to
 // the user, by the session's mode.
 //
-//   manual     every ask goes to the user.
+//   manual     every ask goes to the user. The trusted memory writer owns its combined review.
 //   auto-edit  edit and write inside the project run; everything else goes to the user.
 //   auto-run   auto-edit, web lookups, selected MCP server tools, and plain catch-all shell units.
 //              A command a named rule asked about (`git *`, ...) still goes to the user.
@@ -20,9 +20,10 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-
-type Mode = "manual" | "auto-edit" | "auto-run";
+import {
+  type ExtensionAPI, type ExtensionContext, getAgentDir,
+} from "@earendil-works/pi-coding-agent";
+import type { Mode, Policy, PolicyRequest } from "../memory/approval.ts";
 
 // The slice of the engine's types used here (its dist/public.d.ts, version 51.1.0).
 interface AskingUnit {
@@ -47,6 +48,8 @@ type Verdict =
   | { kind: "allow_units"; units: readonly string[] };
 
 interface EngineService {
+  checkPermission(surface: string, value: string, agent?: string):
+    ReturnType<Policy["checkPermission"]>;
   registerAuthorizer(
     name: string,
     authorize: (details: AskDetails) => Promise<Verdict>,
@@ -151,6 +154,19 @@ function isAutoRunNetworkTool(
     namespace !== undefined && namespace.startsWith("mcp__") && name.startsWith(`${namespace}__`);
 }
 
+// Only delegate the catch-all dispatch question, never file-tool or external-path asks.
+// A project tool with the same name must not inherit this exception.
+function isMemoryDispatch(details: AskDetails, pi: ExtensionAPI): boolean {
+  if (details.toolName !== "save_memory" || details.accessIntent?.surface !== "save_memory" ||
+      details.origin?.layer !== "default" || details.ruleFloor || details.forwarding) return false;
+  const tool = pi.getAllTools().find((entry) => entry.name === "save_memory");
+  if (tool?.sourceInfo.scope !== "user" || tool.exposure !== "model-only" || tool.reachesTools) {
+    return false;
+  }
+  const expected = path.join(getAgentDir(), "extensions", "memory", "index.ts");
+  return fs.realpathSync(tool.sourceInfo.path) === fs.realpathSync(expected);
+}
+
 function review(
   details: AskDetails,
   mode: Mode,
@@ -158,6 +174,7 @@ function review(
   pi: ExtensionAPI,
   mcpTools: ReadonlySet<string>,
 ): Verdict {
+  if (isMemoryDispatch(details, pi)) return { kind: "allow" };
   if (mode === "manual") return { kind: "defer" };
   if (isProjectEdit(details, cwd)) return { kind: "allow" };
   if (mode !== "auto-run") return { kind: "defer" };
@@ -181,6 +198,33 @@ export function registerModes(pi: ExtensionAPI): void {
   const mcpTools = new Set<string>();
   let cwd = process.cwd();
   let detach: (() => void) | undefined;
+  let activeSession: string | undefined;
+  let memoryAgent: string | null | undefined;
+
+  // Use the same principal as the engine's save_memory gate, including per-agent denies.
+  // Reset before preflight so a missing decision cannot reuse a previous call's principal.
+  pi.on("tool_execution_start", ({ toolName }) => {
+    if (toolName === "save_memory") memoryAgent = undefined;
+  });
+  pi.events.on("permissions:decision", (data) => {
+    const event = data as {
+      surface?: string; result?: string; agentName?: string | null; forwarding?: unknown;
+    };
+    if (event.surface === "save_memory" && !event.forwarding) {
+      memoryAgent = event.result === "allow" ? event.agentName : undefined;
+    }
+  });
+  pi.events.on("memory:policy", (data) => {
+    const request = data as PolicyRequest;
+    if (!activeSession || request.sessionId !== activeSession || memoryAgent === undefined) return;
+    const engine = engineService(activeSession);
+    if (!engine || !detach) return;
+    const agent = memoryAgent ?? undefined;
+    request.policy = {
+      mode,
+      checkPermission: (surface, file) => engine.checkPermission(surface, file, agent),
+    };
+  });
 
   const showMode = (ctx: ExtensionContext): void => {
     if (!ctx.hasUI) return;
@@ -210,6 +254,8 @@ export function registerModes(pi: ExtensionAPI): void {
 
   // Every session start (also /new, /resume, /reload) goes back to the flag's mode.
   pi.on("session_start", (_event, ctx) => {
+    activeSession = ctx.sessionManager.getSessionId();
+    memoryAgent = undefined;
     const requested = pi.getFlag(FlagName);
     mode = isMode(requested) ? requested : "manual";
     cwd = ctx.cwd;
@@ -241,6 +287,8 @@ export function registerModes(pi: ExtensionAPI): void {
   });
 
   pi.on("session_shutdown", () => {
+    activeSession = undefined;
+    memoryAgent = undefined;
     detach?.();
     detach = undefined;
   });

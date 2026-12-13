@@ -195,14 +195,13 @@ link_agentfiles() {
     # Rulebook of the permission engine (the package pinned in settings.json reads it here).
     mkdir -p $HOME/.pi/agent/extensions/pi-permission-system
     link_to_home "Pi permission rules" "agentfiles/pi/permissions/config.json" ".pi/agent/extensions/pi-permission-system/config.json"
-    # Skills: the same ones Claude gets, one dir per skill.
+    # Pi's own skills, one directory per skill.
     mkdir -p $HOME/.pi/agent/skills
-    link_directory "$THISDIR/agentfiles/claude/skills/caveman" "$HOMEDIR/.pi/agent/skills/caveman"
-    link_directory "$THISDIR/agentfiles/claude/skills/tmnt" "$HOMEDIR/.pi/agent/skills/tmnt"
-    # GLOBAL memory, layer "public": share Claude's index and files. PROJECT and PATH stay local.
+    link_directory "$THISDIR/agentfiles/pi/skills/tmnt" "$HOMEDIR/.pi/agent/skills/tmnt"
+    # Pi's public GLOBAL layer. PROJECT and PATH stay local.
     mkdir -p $HOME/.pi/agent/memory/public
-    link_to_home "Pi memory index" "agentfiles/claude/MEMORY.md" ".pi/agent/memory/public/MEMORY.md"
-    link_directory "$THISDIR/agentfiles/claude/memory" "$HOMEDIR/.pi/agent/memory/public/memory"
+    link_to_home "Pi memory index" "agentfiles/pi/memory/public/MEMORY.md" ".pi/agent/memory/public/MEMORY.md"
+    link_directory "$THISDIR/agentfiles/pi/memory/public/memory" "$HOMEDIR/.pi/agent/memory/public/memory"
   fi
 }
 

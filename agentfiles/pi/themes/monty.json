@@ -15,6 +15,7 @@
     "ogRed4": "#F2D9E0",
     "nightNavy": "#08182C",
     "panelNavy": "#102842",
+    "base0": "#0d1117",
     "base2": "#21262d",
     "base3": "#89929b",
     "base4": "#c6cdd5",
@@ -24,7 +25,16 @@
     "red": "#fa7970",
     "orange": "#faa356",
     "green": "#7ce38b",
-    "purple": "#cea5fb"
+    "purple": "#cea5fb",
+    "ext.montifier.canvas": "nightNavy",
+    "ext.code.bg": "base0",
+    "ext.review.bg": "ext.code.bg",
+    "ext.review.accent": "orange",
+    "ext.review.bandBg": "panelNavy",
+    "ext.review.text": "base5",
+    "ext.review.hint": "base4",
+    "ext.memory.saved": "green",
+    "ext.memory.error": "red"
   },
   "colors": {
     "accent": "ogBlueLight",

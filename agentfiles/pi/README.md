@@ -23,8 +23,11 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `extensions/montifier/` | `extensions/montifier/` (Monticello header, compact prompt panels and composer frame) |
 | [`extensions/prefix-history/`](extensions/prefix-history/README.md) | `extensions/prefix-history/` (Up/Down recall by typed prefix) |
 | `themes/monty.json` | `themes/monty.json` (OG Blue / OG Red on the Vim GitHub Dark palette) |
-| `../claude/skills/{tmnt,caveman}` | `skills/{tmnt,caveman}` |
-| `../claude/MEMORY.md`, `../claude/memory/` | `memory/public/MEMORY.md`, `memory/public/memory/` |
+| `skills/tmnt/` | `skills/tmnt/` |
+| `memory/public/MEMORY.md`, `memory/public/memory/` | `memory/public/MEMORY.md`, `memory/public/memory/` |
+
+Pi owns its public memory and skills. Link each skill explicitly, never the entire `skills/`
+directory, so independently installed skills can coexist.
 
 Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessions/`.
 
@@ -53,6 +56,11 @@ normal background and opacity are unchanged. With the `monty` theme, Montifier s
 terminal's canvas to navy (`#08182C`) with OSC 11; tmux 3.7-ap1 applies this to the emitting pane.
 On normal shutdown it resets the background to the terminal default with OSC 111. No Alacritty
 CLI is needed. If a forced kill prevents cleanup, `printf '\033]111\007'` in that pane resets it.
+
+Extension-specific colors live under `vars` in `themes/monty.json`, not Pi's closed `colors`
+map. For example, `extensionColor(theme, "review.accent", "warning")` from `shared/theme.ts`
+reads `ext.review.accent` (a color or variable reference) and falls back to Pi's `warning`.
+Use `/reload` to apply changes, including the terminal canvas.
 
 Regular mode writes resumed history into terminal scrollback. For a long session, try
 `pi --tui-mode fullscreen --resume`: Pi's own scroll view follows the end instead of printing
@@ -101,8 +109,31 @@ indexes are never overwritten. Restoring a saved selection and compacting do not
 `save_memory` takes an explicit scope and a kebab-case slug, not a file path. PROJECT accepts
 an active project name (optional when only one is selected); GLOBAL requires a layer name.
 Read precedence never chooses a write target. A failed PROJECT save never falls back to PATH.
-For PROJECT and GLOBAL, the tool asks for confirmation of the specific change. This is separate
-from Pi's permission prompts: the tool calls `read`, `write` and `edit` through Pi, in sequence.
+The installed `save_memory` tool owns a single review for its note and index. It checks the
+permission engine for file, path and external-directory denials, then performs its own scoped I/O.
+Missing policy or a denied operation blocks the save. Ordinary file tools get no new rights.
+
+| Scope | Manual | Auto-edit | Auto-run |
+|-------|--------|-----------|----------|
+| PATH | Ask | Ask | Automatic |
+| PROJECT | Ask | Ask | Ask |
+| GLOBAL or any ALWAYS READ entry | Always ask | Always ask | Always ask |
+
+**Ask** offers No (default), Yes, or Allow for this session for just that directory or project.
+**Always ask** never offers or uses a grant. Specific path asks also require fresh confirmation.
+Memory grants survive compaction, not `/reload`, session replacement or restart. Typing delays the
+review for up to five idle seconds; `\r` releases it early. Neither action approves a save.
+
+The inline memory review temporarily replaces the editor. Paths stay in the header. Press `i`
+to switch between the note and index entry, `Tab` to toggle a diff and the proposed text.
+The saved receipt is one line; `Ctrl+O` shows both paths.
+Scroll with `j`/`k` or arrows, `Ctrl+D`/`Ctrl+U` (half
+page), `Ctrl+F`/`Ctrl+B` (full page), or `gg`/`G` (top/bottom). Left/right selects, Enter
+confirms, Escape denies. Resizing resets the choice to No. Enlarge a pane too small to approve.
+
+`shared/review-panel/` also frames Montifier's pending file edits and writes. The body scrolls
+with `PageUp`/`PageDown` during a permission question; approval keys still go to the engine.
+Both previews use at most half the pane height. Completed file rows retain Pi's native history.
 
 Read the existing note before updating it with `replace: true`. The tool preserves its section;
 new entries default to `# Context-dependent` unless `alwaysRead: true`. It reports success with
@@ -111,8 +142,9 @@ the index step fails, the note can remain on disk. After addressing the error, r
 save can repair the index without rewriting the note.
 
 Only GLOBAL is tracked by default. Its layers live under `~/.pi/agent/memory/`; this repo links
-`public`. PROJECT and PATH are machine-local. To track one, put its directory in a repo and
-symlink it yourself. The installer does not link either scope or migrate old project notes.
+`public`. The writer accepts matching GLOBAL index and notes links. PROJECT and PATH are local:
+linked directories can be read, but the writer rejects them. The installer does not link either
+scope or migrate old project notes.
 The extension no longer reads `<layer>/projects/<name>/`.
 
 ## Web search and fetch

@@ -13,11 +13,15 @@ test("five seconds since typing releases the batch, not five seconds per ask", a
   ctx.mock.timers.tick(999);
   const second = queue.enter({ requestId: "second", toolCallId: "B" }, true);
   assert.equal(queue.waitingForReview, true);
+  assert.equal(queue.reviewingCall("first"), undefined);
   ctx.mock.timers.tick(1);
   assert.equal(queue.waitingForReview, false);
   assert.equal((await first).kind, "defer");
   assert.equal((await second).kind, "defer");
+  assert.equal(queue.reviewingCall("first"), "A");
+  assert.equal(queue.reviewingCall("second"), "B");
   queue.finishTool("A");
+  assert.equal(queue.reviewingCall("first"), undefined);
   queue.finishTool("B");
   queue.noteInput();
   assert.equal((await queue.enter({ requestId: "third", toolCallId: "C" }, true)).kind, "defer");
