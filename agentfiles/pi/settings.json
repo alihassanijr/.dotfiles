@@ -12,6 +12,7 @@
     "+ls"
   ],
   "defaultProjectTrust": "ask",
+  "theme": "tmnt",
   "tuiMode": "regular",
   "fullscreenCopyOnSelect": false,
   "cacheWarming": "off",

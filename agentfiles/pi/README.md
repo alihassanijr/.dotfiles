@@ -17,6 +17,8 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `permissions/config.json` | `extensions/pi-permission-system/config.json` (rulebook) |
 | `extensions/paranoia-blues/` | `extensions/paranoia-blues/` (permission modes, veto) |
 | `extensions/memory/` | `extensions/memory/` |
+| `extensions/footer/` | `extensions/footer/` (one-line footer) |
+| `themes/tmnt.json` | `themes/tmnt.json` (the theme `settings.json` selects) |
 | `../claude/skills/{tmnt,caveman}` | `skills/{tmnt,caveman}` |
 | `../claude/MEMORY.md`, `../claude/memory/` | `memory/public/MEMORY.md`, `memory/public/memory/` |
 | `memory/projects/` | `memory/public/projects/` |
@@ -61,7 +63,8 @@ internet. Every call passes the permission rulebook.
 
 ## First-run checks
 
-1. Start `pi` in a scratch directory. Footer shows `perm: manual` and `mem`.
+1. Start `pi` in a scratch directory. Footer shows `⏸ manual (shift+tab to cycle)` and `mem`.
+   Shift+Tab cycles manual, auto-edit, auto-run; `/thinking <level>` sets the thinking level.
 2. `/memory` lists the layer `public`.
 3. Ask it to write a file: the engine's approval dialog appears. Deny: the write is blocked.
 4. `/perm auto-edit`, ask again: the write runs unasked; a `make` still asks.

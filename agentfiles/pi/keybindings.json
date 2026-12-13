@@ -1,5 +1,6 @@
 {
   "$schema": "https://pi.dev/schemas/keybindings.schema.json",
   "app.model.cycleForward": [],
-  "app.model.cycleBackward": []
+  "app.model.cycleBackward": [],
+  "app.thinking.cycle": []
 }

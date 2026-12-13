@@ -11,7 +11,8 @@
 //   auto-run   auto-edit, plus shell commands that matched only the rulebook's catch-all.
 //              A command a named rule asked about (`git *`, ...) still goes to the user.
 //
-// Set with `pi --perm <mode>` or `/perm <mode>`; default manual. Per session, in memory.
+// Set with `pi --perm <mode>` or `/perm <mode>`, or cycled with Shift+Tab; default manual. Per
+// session, in memory.
 // Deny rules never reach a reviewer, and the engine does not take a reviewer's yes for an ask
 // about a protected path or a path outside the project. If this module is not attached, every
 // ask goes to the user.
@@ -53,6 +54,14 @@ const FlagName = "perm";
 const ReviewerName = "paranoia-blues";
 const EditSurfaces = new Set(["edit", "write"]);
 const CatchAll = "*";
+const CycleKey = "shift+tab";
+// Footer text per mode: a pause sign while every ask comes to the user, a play sign once some
+// are answered here; green, orange, red by how much runs unasked.
+const ModeLooks: Record<Mode, { glyph: string; color: "success" | "warning" | "error" }> = {
+  manual: { glyph: "⏸", color: "success" },
+  "auto-edit": { glyph: "⏵⏵", color: "warning" },
+  "auto-run": { glyph: "⏵⏵", color: "error" },
+};
 // Process-wide slot the engine publishes its per-session services in, and the event it
 // announces them with.
 const EngineServices = Symbol.for("@gotgenes/pi-permission-system:session-services");
@@ -132,15 +141,33 @@ function review(details: AskDetails, mode: Mode, cwd: string): Verdict {
   return { kind: "allow_units", units: approved };
 }
 
-/** Registers the `--perm` flag, the `/perm` command and the reviewer in the engine's chain. */
+/**
+ * Registers the `--perm` flag, the `/perm` command, the Shift+Tab cycle and the reviewer in the
+ * engine's chain.
+ */
 export function registerModes(pi: ExtensionAPI): void {
   let mode: Mode = "manual";
   let cwd = process.cwd();
   let detach: (() => void) | undefined;
 
   const showMode = (ctx: ExtensionContext): void => {
-    if (ctx.hasUI) ctx.ui.setStatus(FlagName, `perm: ${mode}`);
+    if (!ctx.hasUI) return;
+    const look = ModeLooks[mode];
+    const theme = ctx.ui.theme;
+    ctx.ui.setStatus(
+      FlagName,
+      theme.fg(look.color, `${look.glyph} ${mode}`) + theme.fg("dim", ` (${CycleKey} to cycle)`),
+    );
   };
+
+  // Free only while keybindings.json unbinds `app.thinking.cycle`; pi skips the shortcut otherwise.
+  pi.registerShortcut(CycleKey, {
+    description: "Cycle the permission mode",
+    handler: async (ctx) => {
+      mode = Modes[(Modes.indexOf(mode) + 1) % Modes.length] ?? "manual";
+      showMode(ctx);
+    },
+  });
 
   pi.registerFlag(FlagName, {
     description: `Permission mode: ${Modes.join(" | ")}`,

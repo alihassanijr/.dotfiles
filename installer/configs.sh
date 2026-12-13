@@ -173,10 +173,14 @@ link_agentfiles() {
     link_to_home "Pi config" "agentfiles/pi/settings.json" ".pi/agent/settings.json"
     link_to_home "Pi keybindings" "agentfiles/pi/keybindings.json" ".pi/agent/keybindings.json"
     link_to_home "Pi prompt" "agentfiles/pi/AGENTS.md" ".pi/agent/AGENTS.md"
-    # Extensions, one dir each: paranoia-blues (permission modes, veto) and memory.
+    # Themes, one file each.
+    mkdir -p $HOME/.pi/agent/themes
+    link_to_home "Pi theme (tmnt)" "agentfiles/pi/themes/tmnt.json" ".pi/agent/themes/tmnt.json"
+    # Extensions, one dir each: paranoia-blues (permission modes, veto), memory and footer.
     mkdir -p $HOME/.pi/agent/extensions
     link_directory "$THISDIR/agentfiles/pi/extensions/paranoia-blues" "$HOMEDIR/.pi/agent/extensions/paranoia-blues"
     link_directory "$THISDIR/agentfiles/pi/extensions/memory" "$HOMEDIR/.pi/agent/extensions/memory"
+    link_directory "$THISDIR/agentfiles/pi/extensions/footer" "$HOMEDIR/.pi/agent/extensions/footer"
     # Rulebook of the permission engine (the package pinned in settings.json reads it here).
     mkdir -p $HOME/.pi/agent/extensions/pi-permission-system
     link_to_home "Pi permission rules" "agentfiles/pi/permissions/config.json" ".pi/agent/extensions/pi-permission-system/config.json"
