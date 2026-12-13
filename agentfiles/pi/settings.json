@@ -28,7 +28,7 @@
   "cacheWarming": "off",
   "collapseChangelog": true,
   "enableAnalytics": false,
-  "lastChangelogVersion": "1.9.0",
+  "lastChangelogVersion": "1.10.0",
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@gotgenes/pi-permission-system@51.1.0\",\"scope\":\"user\"}": "51.1.0",
     "{\"source\":\"npm:pi-mcp-adapter@7.0.1\",\"scope\":\"user\"}": "7.0.1"
@@ -37,7 +37,7 @@
     "-builtin:mcp"
   ],
   "modelThinkingLevels": {
-    "openai-codex/gpt-6.3-astra": "xhigh"m
+    "openai-codex/gpt-6.3-astra": "xhigh",
     "openai/gpt-6.2-astra": "xhigh"
   },
   "compaction": {
