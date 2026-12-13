@@ -219,6 +219,8 @@ alias whodat='ps haeo user | sort -u'
 alias lip="hostname -I | cut -d' ' -f1"
 alias gip="curl -s http://ipinfo.io/ip | cut -d'%' -f1"
 
+alias montifier='pi'
+
 # SSH-Agent (from scripts/)
 alias sagent='source sagent'
 
