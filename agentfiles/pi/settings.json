@@ -37,12 +37,13 @@
     "-builtin:mcp"
   ],
   "modelThinkingLevels": {
+    "openai-codex/gpt-6.3-astra": "xhigh"m
     "openai/gpt-6.2-astra": "xhigh"
   },
   "compaction": {
     "enabled": true
   },
-  "defaultProvider": "openai",
-  "defaultModel": "gpt-6.2-astra",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.3-astra",
   "outputPad": 1
 }

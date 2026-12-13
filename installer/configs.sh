@@ -171,6 +171,7 @@ link_agentfiles() {
     # this one (agentfiles/pi/README.md).
     mkdir -p $HOME/.pi/agent
     link_to_home "Pi config" "agentfiles/pi/settings.json" ".pi/agent/settings.json"
+    link_to_home "Pi model overrides" "agentfiles/pi/models.json" ".pi/agent/models.json"
     link_to_home "Pi keybindings" "agentfiles/pi/keybindings.json" ".pi/agent/keybindings.json"
     link_to_home "Pi prompt" "agentfiles/pi/AGENTS.md" ".pi/agent/AGENTS.md"
     # Themes, one file each.

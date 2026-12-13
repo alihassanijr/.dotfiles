@@ -12,6 +12,7 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | Here | In `~/.pi/agent` |
 |------|------------------|
 | `settings.json` | `settings.json` |
+| `models.json` | `models.json` (Astra context windows only; keep credentials out of this file) |
 | `keybindings.json` | `keybindings.json` |
 | `AGENTS.md` | `AGENTS.md` (global instructions) |
 | `permissions/config.json` | `extensions/pi-permission-system/config.json` (rulebook) |
