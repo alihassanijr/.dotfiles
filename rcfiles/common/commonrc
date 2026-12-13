@@ -155,7 +155,7 @@ fi
 export BAT_CONFIG_PATH="$HOME/.config/bat/bat.conf"
 
 # ls color scheme
-export LS_COLORS="$(cat ~/.lscolors)"
+export LS_COLORS="$(cat $HOME/.lscolors)"
 
 # Login vs compute node rules
 # Login nodes should automatically try and set up an ssh agent; compute nodes shouldn't.
@@ -691,12 +691,13 @@ update_shell() {
 }
 
 # ssh into a node, source commonrc there (in bash), then run a command. Flags, any order:
-#   -n NODE  node to ssh into (required)
-#   -x CMD   remote command; one string, no single quotes inside (required)
-#   -k KEY   ssh with -i KEY, and add it to the agent on the way in (-o AddKeysToAgent=yes)
+#   -n NODE     node to ssh into (required)
+#   -x CMD      remote command; one string, no single quotes inside (required)
+#   -k KEY      ssh with -i KEY, and add it to the agent on the way in (-o AddKeysToAgent=yes)
 #   --no-agent  don't add to the agent (-o AddKeysToAgent=no), with or without -k
-#   -H FILE  export HISTFILE_OVERRIDE=FILE on the remote
-#   -c       cd into the local $PWD on the remote
+#   -H FILE     export HISTFILE_OVERRIDE=FILE on the remote
+#   -G PATH     export HOME=PATH
+#   -c          cd into the local $PWD on the remote
 # LOAD_PERSONAL_RC: always load my rcfiles. on some servers i make my rc file loading optional.
 # REMOTE_TMUX: tells zsh on remote server that we're running from a local tmux, so that we can get
 # the panel_title from it -- only when we actually are in a local tmux.
@@ -709,6 +710,11 @@ _ssh_commonrc() {
   local ssh_opts=()
   local pre="export LOAD_PERSONAL_RC=1 && "
   local post=""
+  local TARGET_PWD=$PWD
+  local TARGET_HOME=$HOME
+  local TARGET_HIST=""
+  local SHOULD_CHDIR=0
+
   [[ -n $TMUX ]] && pre="${pre}export REMOTE_TMUX=1 && "
   while [[ $# -gt 0 ]]; do
     case $1 in
@@ -716,11 +722,25 @@ _ssh_commonrc() {
       -x) cmd=$2; shift 2 ;;
       -k) key=$2; shift 2 ;;
       --no-agent) add_to_agent=0; shift ;;
-      -H) post="export HISTFILE_OVERRIDE=\"$2\" && "; shift 2 ;;
-      -c) pre="cd \"$PWD\" && ${pre}"; shift ;;
+      -H) TARGET_HIST=$2; shift 2 ;;
+      -G) TARGET_HOME=$2; shift 2 ;;
+      -c) SHOULD_CHDIR=1; shift ;;
       *) echo "unknown argument: $1"; return 1 ;;
     esac
   done
+
+  if [[ $TARGET_HOME != "$HOME" ]]; then
+      pre="export HOME=\"$TARGET_HOME\" && ${pre}";
+      TARGET_PWD="${PWD//$HOME/$TARGET_HOME}";
+      TARGET_HIST="${TARGET_HIST//$HOME/$TARGET_HOME}";
+  fi
+  if [[ $SHOULD_CHDIR == 1 ]]; then
+    pre="cd \"$TARGET_PWD\" && ${pre}"
+  fi
+  if [[ -n $TARGET_HIST ]]; then
+    post="export HISTFILE_OVERRIDE=\"$TARGET_HIST\" && "
+  fi
+  
   if [[ -z $node || -z $cmd ]]; then
     echo "-n NODE and -x CMD are required"
     return 1
@@ -732,7 +752,7 @@ _ssh_commonrc() {
     ssh_opts+=(-o AddKeysToAgent=yes)
   fi
   ssh -t "${ssh_opts[@]}" -o RemoteCommand=none "$node" \
-    "bash -c '${pre}source ~/.commonrc && ${post}${cmd}'"
+    "bash -c '${pre}source $TARGET_HOME/.commonrc && ${post}${cmd}'"
 }
 
 # SMUX: SSH and then attach to tmux
