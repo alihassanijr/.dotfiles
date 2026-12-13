@@ -56,7 +56,7 @@ make WORKERS=8 install
 ## PROGRAMS
 
 - Built from source: make, m4, autoconf, automake, pkg-config, ncurses, gettext, coreutils, gnu-awk, gnu-grep, gnu-sed, watch, cmake, parallel, clang-format, tmux, vim, vifm, bash, zsh, htop, cmatrix.
-- Grabbed prebuilt (binary/dist): uv, fzf, bat, lsd, rg, tre, git-lfs, diff-so-fancy, claude, codex.
+- Grabbed prebuilt (binary/dist): uv, fzf, bat, lsd, rg, tre, git-lfs, diff-so-fancy, node, claude, pi.
 - Brew only (skip in BUILD_ONLY): wget, zathura.
 
 ## NOTICE

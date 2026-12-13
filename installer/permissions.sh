@@ -63,7 +63,7 @@ fix_permissions() {
 
   # Coding agents: configs, memory, project/session history
   make_private_dir "$HOMEDIR/.claude"
-  make_private_dir "$HOMEDIR/.codex"
+  make_private_dir "$HOMEDIR/.pi"
   make_private_file "$HOMEDIR/.claude.json"
 
   # Just for being safe

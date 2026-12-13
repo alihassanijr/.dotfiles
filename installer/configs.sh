@@ -165,22 +165,30 @@ link_agentfiles() {
     claude_clean_home_pollution
   fi
 
-  if program_exists "codex"; then
-    mkdir -p $HOME/.codex
-    mkdir -p $HOME/.codex/rules
-    link_to_home "Codex config" "agentfiles/codex/config.toml" ".codex/config.toml"
-    link_to_home "Codex prompt" "agentfiles/codex/AGENTS.md" ".codex/AGENTS.md"
-    link_to_home "Codex memory index" "agentfiles/codex/MEMORY.md" ".codex/MEMORY.md"
-    link_to_home "Codex Claude-port rules" "agentfiles/codex/rules/claude-port.rules" ".codex/rules/claude-port.rules"
-    # User-managed memory dir (link_to_home only handles files)
-    link_directory "$THISDIR/agentfiles/codex/memory" "$HOMEDIR/.codex/memory"
-    # Just don't bother!
-    # I'll use codex when they fix their fucking tui!
-    # don't let codex crash the installer because plugin is already installed!
-    #codex plugin marketplace add JuliusBrussee/caveman || {
-    #  echo "codex caveman plugin install failed.";
-    #  echo "this is probably nothing. codex tends to complain about this when it's already been installed.";
-    #}
+  if program_exists "pi"; then
+    # Pi keeps config and state in ~/.pi/agent. Skills, extensions and memory layers are one
+    # directory each, so another dotfiles repo links its own next to these without touching
+    # this one (agentfiles/pi/README.md).
+    mkdir -p $HOME/.pi/agent
+    link_to_home "Pi config" "agentfiles/pi/settings.json" ".pi/agent/settings.json"
+    link_to_home "Pi keybindings" "agentfiles/pi/keybindings.json" ".pi/agent/keybindings.json"
+    link_to_home "Pi prompt" "agentfiles/pi/AGENTS.md" ".pi/agent/AGENTS.md"
+    # Extensions, one dir each: paranoia-blues (permission modes, veto) and memory.
+    mkdir -p $HOME/.pi/agent/extensions
+    link_directory "$THISDIR/agentfiles/pi/extensions/paranoia-blues" "$HOMEDIR/.pi/agent/extensions/paranoia-blues"
+    link_directory "$THISDIR/agentfiles/pi/extensions/memory" "$HOMEDIR/.pi/agent/extensions/memory"
+    # Rulebook of the permission engine (the package pinned in settings.json reads it here).
+    mkdir -p $HOME/.pi/agent/extensions/pi-permission-system
+    link_to_home "Pi permission rules" "agentfiles/pi/permissions/config.json" ".pi/agent/extensions/pi-permission-system/config.json"
+    # Skills: the same ones Claude gets, one dir per skill.
+    mkdir -p $HOME/.pi/agent/skills
+    link_directory "$THISDIR/agentfiles/claude/skills/caveman" "$HOMEDIR/.pi/agent/skills/caveman"
+    link_directory "$THISDIR/agentfiles/claude/skills/tmnt" "$HOMEDIR/.pi/agent/skills/tmnt"
+    # Memory, layer "public": Claude's global index and files, plus memory by project name.
+    mkdir -p $HOME/.pi/agent/memory/public
+    link_to_home "Pi memory index" "agentfiles/claude/MEMORY.md" ".pi/agent/memory/public/MEMORY.md"
+    link_directory "$THISDIR/agentfiles/claude/memory" "$HOMEDIR/.pi/agent/memory/public/memory"
+    link_directory "$THISDIR/agentfiles/pi/memory/projects" "$HOMEDIR/.pi/agent/memory/public/projects"
   fi
 }
 

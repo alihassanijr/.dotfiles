@@ -68,12 +68,6 @@ ensure_cmatrix() {
   check_and_install_dependency "cmatrix" "$LOCALDIR/bin/cmatrix" "install_cmatrix"
 }
 
-# Codex
-source installer/dependencies/codex.sh
-ensure_codex() {
-  check_and_install_dependency "codex" "$LOCALDIR/bin/codex" "install_codex"
-}
-
 # coreutils
 source installer/dependencies/coreutils.sh
 ensure_coreutils() {
@@ -186,10 +180,22 @@ ensure_ncurses() {
   check_and_install_dependency "ncurses" "$NCDIR/bin/ncursesw6-config" "install_ncurses"
 }
 
+# Node
+source installer/dependencies/node.sh
+ensure_node() {
+  check_and_install_dependency "node" "$LOCALDIR/bin/node" "install_node"
+}
+
 # parallel
 source installer/dependencies/parallel.sh
 ensure_parallel() {
   check_and_install_dependency "parallel" "$LOCALDIR/bin/parallel" "install_parallel"
+}
+
+# Pi
+source installer/dependencies/pi.sh
+ensure_pi() {
+  check_and_install_dependency "pi" "$LOCALDIR/bin/pi" "install_pi"
 }
 
 # pkg-config

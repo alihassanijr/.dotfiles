@@ -1,0 +1,16 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "packages": [
+    "npm:@gotgenes/pi-permission-system@51.1.0",
+    "npm:pi-mcp-adapter@7.0.1",
+    "npm:@kvidzibo/pi-web-access@0.3.0"
+  ],
+  "defaultThinkingLevel": "high",
+  "defaultTools": ["+grep", "+find", "+ls"],
+  "defaultProjectTrust": "ask",
+  "tuiMode": "regular",
+  "fullscreenCopyOnSelect": false,
+  "cacheWarming": "off",
+  "collapseChangelog": true,
+  "enableAnalytics": false
+}

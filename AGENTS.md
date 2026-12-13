@@ -13,7 +13,7 @@ The repo must live at `~/.dotfiles`; every symlink the installer creates points 
 | `rcfiles/<program>/X` | Single rc files. | `~/.X` |
 | `config/<program>/` | Config directories. | `~/.config/<program>`; vim `~/.vim`, vifm `~/.vifm` |
 | `scripts/` | Standalone executables (`vif`, `4w`, `sagent`). | copied to `$LOCALDIR/bin` |
-| `agentfiles/<agent>/` | Coding agent configs; linked only if that agent is installed. | `~/.<agent>` |
+| `agentfiles/<agent>/` | Coding agent configs; linked only if that agent is installed. | `~/.<agent>` (pi: `~/.pi/agent`, see `agentfiles/pi/README.md`) |
 | `resources/` | Fonts, screenshots, macOS notes, `zprofile.mac`. | |
 | `Makefile` | `install` (default), `check` (syntax-check all `*.sh`), `test-claude-hooks`. | |
 

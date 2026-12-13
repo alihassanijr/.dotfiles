@@ -98,6 +98,7 @@ ensure_cmake
 ensure_git_lfs
 ensure_parallel
 ensure_jq
+ensure_node
 
 # Everyday
 ensure_clang_format
@@ -111,7 +112,7 @@ ensure_fzf
 
 # Coding agents
 ensure_claude
-ensure_codex
+ensure_pi
 
 # Fancy alternatives
 ensure_bat              # alternative to cat
