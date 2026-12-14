@@ -93,15 +93,7 @@ configure_pi() {
         warn "Keeping existing $layer. Reconcile it with $src/memory before linking."
     fi
 
-    # Link one named project, never the parent or an existing local memory tree.
-    local projects="$agent/memory-projects"
-    local project="$projects/dotfiles"
-    if [[ -L "$projects" ]]; then
-        warn "Skipping project memory: $projects must be a real directory."
-    elif [[ ! -e "$project" && ! -L "$project" ]]; then
-        mkdir -p "$projects"
-        link_directory "$src/memory-projects/dotfiles" "$project"
-    elif [[ ! -L "$project" || ! "$project" -ef "$src/memory-projects/dotfiles" ]]; then
-        warn "Keeping existing $project. Reconcile it with $src/memory-projects/dotfiles before linking."
-    fi
+    # Add links for named projects tracked in this repo here, one directory per project:
+    # $agent/memory-projects/<name> -> $src/memory-projects/<name>
+    # Never link the parent directory or replace an existing project.
 }

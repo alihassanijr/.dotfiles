@@ -25,7 +25,6 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `themes/monty.json` | `themes/monty.json` (OG Blue / OG Red on the Vim GitHub Dark palette) |
 | `skills/tmnt/` | `skills/tmnt/` |
 | `memory/` | `memory/dotfiles/` |
-| `memory-projects/dotfiles/` | `memory-projects/dotfiles/` |
 
 Pi owns its public memory and skills. Link each skill explicitly, never the entire `skills/`
 directory, so independently installed skills can coexist.
@@ -147,9 +146,9 @@ GLOBAL layers are peers. The extension reads each direct child's `MEMORY.md` und
 layer. It is loaded every session, independently of the `dotfiles` project. The extension
 never discovers projects inside layers.
 
-PROJECT directories live separately under `~/.pi/agent/memory-projects/`. This installer links
-only `dotfiles`, not the parent. It leaves existing local projects and other links in place.
-Reconcile a name conflict manually; never move an unreviewed local history into a public repo.
+PROJECT directories live separately under `~/.pi/agent/memory-projects/`. This installer leaves
+that directory and all named projects untouched. Reconcile name conflicts manually; never move
+an unreviewed local history into a public repo.
 
 `save_memory` accepts a local project or one direct absolute link to an existing canonical
 `memory-projects/<same-name>/` outside the agent directory. Review and session approval use the
