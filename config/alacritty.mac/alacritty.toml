@@ -49,6 +49,11 @@ key = "T"
 mods = "Command"
 
 [[keyboard.bindings]]
+chars = "\u001B[13;2u"
+key = "Return"
+mods = "Shift"
+
+[[keyboard.bindings]]
 chars = "\u0015"
 key = "Back"
 mods = "Super"

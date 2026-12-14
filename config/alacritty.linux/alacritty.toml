@@ -33,6 +33,8 @@ style = "Italic"
 family = "JetBrainsMono Nerd Font Mono"
 style = "Regular"
 
+# May need the macOS Shift+Enter binding if Pi submits instead of inserting a newline in tmux.
+
 [[keyboard.bindings]]
 action = "Paste"
 key = "V"
