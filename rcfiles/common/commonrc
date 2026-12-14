@@ -727,7 +727,7 @@ _ssh_commonrc() {
   local pre="export LOAD_PERSONAL_RC=1 && "
   local post=""
   local TARGET_PWD=$PWD
-  local TARGET_HOME=$HOME
+  local TARGET_HOME=""
   local TARGET_HIST=""
   local SHOULD_CHDIR=0
 
@@ -745,7 +745,7 @@ _ssh_commonrc() {
     esac
   done
 
-  if [[ $TARGET_HOME != "$HOME" ]]; then
+  if [[ -n $TARGET_HOME ]]; then
       pre="export HOME=\"$TARGET_HOME\" && ${pre}";
       TARGET_PWD="${PWD//$HOME/$TARGET_HOME}";
       TARGET_HIST="${TARGET_HIST//$HOME/$TARGET_HOME}";
@@ -767,8 +767,9 @@ _ssh_commonrc() {
   elif [[ -n $key ]]; then
     ssh_opts+=(-o AddKeysToAgent=yes)
   fi
+  # remote Bash expands HOME
   ssh -t "${ssh_opts[@]}" -o RemoteCommand=none "$node" \
-    "bash -c '${pre}source $TARGET_HOME/.commonrc && ${post}${cmd}'"
+    "bash -c '${pre}source \"\$HOME/.commonrc\" && ${post}${cmd}'"
 }
 
 # SMUX: SSH and then attach to tmux
