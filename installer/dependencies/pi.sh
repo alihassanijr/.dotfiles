@@ -2,8 +2,7 @@
 # Pi coding agent
 # Prebuilt standalone release from earendil-works/pi (no Node needed). The archive unpacks to a
 # `pi/` directory: the executable plus the files it loads from its own directory (themes, assets,
-# wasm, native helpers). The whole directory goes to $LOCALDIR/extras/pi, and $LOCALDIR/bin/pi is
-# a launcher that execs the real binary, so pi still finds those files next to itself.
+# wasm, native helpers). Keep the release in $LOCALDIR/extras/pi and symlink the binary into bin/.
 
 PI_VERSION="1.10.0"
 
@@ -29,9 +28,7 @@ install_pi() {
 
     local PACKAGETARNAME="pi-$platform.tar.gz"
     local PACKAGEURL="https://github.com/earendil-works/pi/releases/download/v$PI_VERSION/$PACKAGETARNAME"
-    # $LOCALDIR ends in a slash; strip it so the launcher holds a clean path.
     local PIDIR="${LOCALDIR%/}/extras/pi"
-    local LAUNCHER="${LOCALDIR%/}/bin/pi"
 
     cd $THISDIR
     rm -rf $TMPDIR
@@ -45,8 +42,7 @@ install_pi() {
         rm -rf "$PIDIR" && \
         mv pi "$PIDIR" && \
         chmod +x "$PIDIR/pi" && \
-        printf '#!/bin/sh\nexec "%s/pi" "$@"\n' "$PIDIR" > "$LAUNCHER" && \
-        chmod +x "$LAUNCHER"
+        (cd "${LOCALDIR%/}/bin" && link_file "../extras/pi/pi" "$PWD/pi")
 
     if [ $? -ne 0 ]; then
         echo "pi install failed."
