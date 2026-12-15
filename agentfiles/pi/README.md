@@ -19,6 +19,7 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `extensions/paranoia-blues/` | `extensions/paranoia-blues/` (permission modes, veto) |
 | [`extensions/permission-focus/`](extensions/permission-focus/README.md) | `extensions/permission-focus/` (defer dialogs while typing) |
 | `extensions/memory/` | `extensions/memory/` |
+| `extensions/scratch/` | `extensions/scratch/` (private temporary files per session) |
 | `extensions/footer/` | `extensions/footer/` (one-line Powerline-style status bar) |
 | `extensions/montifier/` | `extensions/montifier/` (Monticello header, compact prompt panels and composer frame) |
 | [`extensions/prefix-history/`](extensions/prefix-history/README.md) | `extensions/prefix-history/` (Up/Down recall by typed prefix) |
@@ -41,6 +42,19 @@ Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessi
 - While typing, `permission-focus` holds remaining asks until five seconds after the last input.
   Type `\r` at the end of the draft for immediate review. Neither path grants permission.
 - No engine, no tools: if the engine is not loaded, paranoia-blues blocks every tool call.
+
+## Workspace scratch
+
+Pi groups scratch by working directory: `~/.pi/agent/scratch/--<workdir>--/<session-hash>/`.
+The 12 hex digits come from the physical path and Pi session ID. Reloading or resuming the same
+session reuses its folder. New sessions, clones and forks get separate folders.
+The scratch extension moves completed Bash and native MCP text outputs that Pi saved to temporary
+files there, and updates the paths in the results. It does not change `TMPDIR` or expire files.
+
+On the first external-directory prompt for this session's scratch folder, choose `b` to allow
+both reads and writes for the session. Check that the prompt names the session hash, not the
+workdir parent. Paranoia Blues handles the separate blanket `edit`/`write` question for scratch files,
+even in manual mode. Explicit restrictions, shell permissions and memory approvals are unchanged.
 
 ## Montifier appearance
 

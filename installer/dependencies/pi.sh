@@ -75,7 +75,7 @@ configure_pi() {
 
     # Extensions, one directory per feature, linked for automatic discovery.
     local extension
-    for extension in paranoia-blues permission-focus memory footer montifier prefix-history; do
+    for extension in paranoia-blues permission-focus memory scratch footer montifier prefix-history; do
         link_directory "$src/extensions/$extension" "$agent/extensions/$extension"
     done
     # Rulebook of the permission engine (the package pinned in settings.json reads it here).

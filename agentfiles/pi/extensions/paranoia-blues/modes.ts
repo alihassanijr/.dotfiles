@@ -11,6 +11,8 @@
 //   auto-run   auto-edit, web lookups, selected MCP server tools, and plain catch-all shell units.
 //              A command a named rule asked about (`git *`, ...) still goes to the user.
 //
+// All modes reuse a scratch directory grant for the matching file tool's blanket ask.
+//
 // Set with `pi --perm <mode>` or `/perm <mode>`, or cycled with Shift+Tab; default manual. Per
 // session, in memory.
 // Deny rules never reach a reviewer, and the engine does not take a reviewer's yes for an ask
@@ -23,6 +25,7 @@ import * as path from "node:path";
 import {
   type ExtensionAPI, type ExtensionContext, getAgentDir,
 } from "@earendil-works/pi-coding-agent";
+import { isScratchFile } from "../../shared/scratch.ts";
 import type { Mode, Policy, PolicyRequest } from "../memory/approval.ts";
 
 // The slice of the engine's types used here (its dist/public.d.ts, version 51.1.0).
@@ -34,12 +37,19 @@ interface AskingUnit {
 
 interface AskDetails {
   toolName?: string;
-  origin?: { layer: string };
+  origin?: { layer: string; scope?: string };
+  agentName?: string | null;
+  payload?: { request: { matchedPattern: string | null } };
   forwarding?: unknown;
   ruleFloor?: string;
   path?: string;
   target?: string;
-  accessIntent?: { surface: string; matchValues?: string[]; askingUnits?: AskingUnit[] };
+  accessIntent?: {
+    surface: string;
+    boundaryValue?: string | null;
+    matchValues?: string[];
+    askingUnits?: AskingUnit[];
+  };
 }
 
 type Verdict =
@@ -47,12 +57,15 @@ type Verdict =
   | { kind: "defer" }
   | { kind: "allow_units"; units: readonly string[] };
 
-interface EngineService {
+interface PermissionQuery {
   checkPermission(surface: string, value: string, agent?: string):
-    ReturnType<Policy["checkPermission"]>;
+    ReturnType<Policy["checkPermission"]> & { source?: string };
+}
+
+interface EngineService extends PermissionQuery {
   registerAuthorizer(
     name: string,
-    authorize: (details: AskDetails) => Promise<Verdict>,
+    authorize: (details: AskDetails, query: PermissionQuery) => Promise<Verdict>,
   ): () => void;
 }
 
@@ -121,6 +134,25 @@ function isProjectEdit(details: AskDetails, cwd: string): boolean {
   return isInside(resolveTarget(cwd, rawPath), projectRoot);
 }
 
+// The engine still decides the path and external-directory gates. Only answer the separate
+// edit/write question after the user granted scratch writes for this session.
+function isGrantedScratchEdit(details: AskDetails, query: PermissionQuery, pi: ExtensionAPI,
+  cwd: string, sessionId: string): boolean {
+  const name = details.toolName;
+  const target = details.accessIntent?.boundaryValue;
+  if (!target || !name || !EditSurfaces.has(name) || details.accessIntent?.surface !== name ||
+      details.forwarding || details.ruleFloor || details.origin?.layer !== "config" ||
+      details.origin.scope !== "global" || details.payload?.request.matchedPattern !== CatchAll) {
+    return false;
+  }
+  const agent = details.agentName ?? undefined;
+  const grant = query.checkPermission("external_directory_write", target, agent);
+  if (grant.source !== "session" || grant.state !== "allow" || grant.ruleFloor) return false;
+  const origin = pi.getAllTools().find((tool) => tool.name === name)?.sourceInfo;
+  return origin?.source === "builtin" && origin.path === `builtin:${name}` &&
+    isScratchFile(getAgentDir(), cwd, sessionId, target);
+}
+
 // A shell command the rulebook asked about only through its catch-all, with nothing that hides
 // what runs: no wrapper or parse floor, no variable or substitution, no command given by path.
 function isPlainCatchAll(unit: AskingUnit): boolean {
@@ -169,14 +201,16 @@ function isMemoryDispatch(details: AskDetails, pi: ExtensionAPI): boolean {
 
 function review(
   details: AskDetails,
+  query: PermissionQuery,
   mode: Mode,
   cwd: string,
+  sessionId: string,
   pi: ExtensionAPI,
   mcpTools: ReadonlySet<string>,
 ): Verdict {
   if (isMemoryDispatch(details, pi)) return { kind: "allow" };
-  if (mode === "manual") return { kind: "defer" };
-  if (isProjectEdit(details, cwd)) return { kind: "allow" };
+  if (mode !== "manual" && isProjectEdit(details, cwd)) return { kind: "allow" };
+  if (isGrantedScratchEdit(details, query, pi, cwd, sessionId)) return { kind: "allow" };
   if (mode !== "auto-run") return { kind: "defer" };
   if (isAutoRunNetworkTool(details, pi, mcpTools)) return { kind: "allow" };
   if (details.accessIntent?.surface !== "bash") return { kind: "defer" };
@@ -272,9 +306,9 @@ export function registerModes(pi: ExtensionAPI): void {
     const sessionId = (data as { sessionId?: string | null } | undefined)?.sessionId;
     if (detach || !sessionId) return;
     try {
-      detach = engineService(sessionId)?.registerAuthorizer(ReviewerName, async (details) => {
+      detach = engineService(sessionId)?.registerAuthorizer(ReviewerName, async (details, query) => {
         try {
-          return review(details, mode, cwd, pi, mcpTools);
+          return review(details, query, mode, cwd, sessionId, pi, mcpTools);
         } catch {
           // In doubt, the user decides.
           return { kind: "defer" };
