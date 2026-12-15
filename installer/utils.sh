@@ -204,6 +204,64 @@ configure_dependency() {
   $CONFIGURATION_FUNCTION
 }
 
+# update_json SRC DST [SECTION]: recursively update DST from SRC, preserving unrelated keys.
+# If specified, SECTION must be an object in SRC and, when present, in DST.
+update_json() (
+  local SRC=$1 DST=$2 SECTION=${3:-}
+  local BASE=$DST ACTION=Updated JSON_TEMP_FILE
+
+  if ! program_exists jq; then
+    err "Cannot update $DST: jq is required." >&2
+    return 1
+  fi
+
+  if [[ ! -f $SRC || ( ( -e $DST || -L $DST ) && ! -f $DST ) ]]; then
+    err "Cannot update $DST from $SRC: expected regular files, not directories or broken links." >&2
+    return 1
+  fi
+
+  if [[ -L $DST ]]; then
+    ACTION="Converted symlink to local file:"
+  elif [[ ! -e $DST ]]; then
+    BASE=$SRC
+    ACTION=Created
+  fi
+
+  # Stage beside the destination. Renaming replaces a legacy link, never its target.
+  JSON_TEMP_FILE=$(mktemp "$DST.tmp.XXXXXXXX") || return 1
+  trap 'rm -f "$JSON_TEMP_FILE"' EXIT
+
+  if ! jq -n --slurpfile base "$BASE" --slurpfile ref "$SRC" \
+      --arg section "$SECTION" --arg action "$ACTION" '
+    def config:
+      if length != 1 or (.[0] | type) != "object" then error("expected one JSON object")
+      else .[0] end;
+
+    ($base | config) as $old |
+    ($ref | config) as $patch |
+
+    if $section != "" and (
+      ($patch[$section] | type) != "object" or
+      (($old | has($section)) and ($old[$section] | type) != "object")
+    )
+    then error("expected an object for \($section)")
+    else $old * $patch | select($action != "Updated" or . != $old) end
+  ' > "$JSON_TEMP_FILE"; then
+    err "Failed to update $DST from $SRC. Left it untouched." >&2
+    return 1
+  fi
+
+  if [[ ! -s $JSON_TEMP_FILE ]]; then
+    dim "$DST already up to date."
+    return 0
+  fi
+
+  mv -f "$JSON_TEMP_FILE" "$DST" || return 1
+  trap - EXIT
+
+  ok "$ACTION $DST (from $SRC)"
+)
+
 # Symlink helpers
 # -----------------------------------------------------------------------------
 # Foolproof symlinking of a config/rc file or directory from the dotfiles into

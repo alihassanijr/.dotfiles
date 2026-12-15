@@ -1,7 +1,7 @@
 <!-- AI-generated. Verify against the code before trusting any claim here. -->
 # Pi setup
 
-Config for the [Pi](https://pi.dev) coding agent, linked into `~/.pi/agent` by
+Config for the [Pi](https://pi.dev) coding agent, installed into `~/.pi/agent` by
 `link_agentfiles` (`installer/configs.sh`). The binary is pinned in
 `installer/dependencies/pi.sh`.
 
@@ -12,7 +12,8 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | Here | In `~/.pi/agent` |
 |------|------------------|
 | `settings.json` | `settings.json` |
-| `models.json` | `models.json` (Astra context windows only; keep credentials out of this file) |
+| `models.json` | `models.json` (reference: Astra context window overrides) |
+| `mcp.json` | `mcp.json` (reference: empty server map) |
 | `keybindings.json` | `keybindings.json` |
 | `AGENTS.md` | `AGENTS.md` (global instructions) |
 | `permissions/config.json` | `extensions/pi-permission-system/config.json` (rulebook) |
@@ -20,6 +21,7 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | [`extensions/permission-focus/`](extensions/permission-focus/README.md) | `extensions/permission-focus/` (defer dialogs while typing) |
 | `extensions/memory/` | `extensions/memory/` |
 | `extensions/scratch/` | `extensions/scratch/` (private temporary files per session) |
+| `extensions/model-discovery/` | `extensions/model-discovery/` (opt-in model catalogs) |
 | `extensions/footer/` | `extensions/footer/` (one-line Powerline-style status bar) |
 | `extensions/montifier/` | `extensions/montifier/` (Monticello header, compact prompt panels and composer frame) |
 | [`extensions/prefix-history/`](extensions/prefix-history/README.md) | `extensions/prefix-history/` (Up/Down recall by typed prefix) |
@@ -27,10 +29,28 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `skills/tmnt/` | `skills/tmnt/` |
 | `memory/` | `memory/dotfiles/` |
 
+`models.json` and `mcp.json` are reference files, not symlinks. The `update_json` helper uses
+`jq` to update the local files recursively. Reference values win on matching keys; arrays
+are replaced, not appended. Other keys stay, even if removed from a reference. A legacy
+symlink becomes a local file without changing its target. Rerun the installer after editing
+a reference. Open `/model` to refresh models or use `/reload` for MCP changes.
+
 Pi owns its public memory and skills. Link each skill explicitly, never the entire `skills/`
 directory, so independently installed skills can coexist.
 
 Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessions/`.
+
+## Model discovery
+
+Set `"discoverModels": true` on a provider in `~/.pi/agent/models.json` alongside `baseUrl`
+(including the API version) and `api`. Run `/reload` after changing the opt-in, then `/model`.
+Only opted-in providers are queried. The extension requests `GET <baseUrl>/models` with the API
+key Pi resolves for that provider. Use HTTPS or loopback HTTP. Redirects are rejected.
+
+Pi restores the last successful catalog from `models-store.json` before refreshing online.
+A failed or empty response leaves that catalog in place. Each unique ID is offered as a chat
+model, not tested for chat or tool support. Missing token limits use Pi's `models.json` defaults;
+use `modelOverrides` for capabilities the endpoint doesn't report.
 
 ## Permissions
 

@@ -19,6 +19,9 @@ Formatting: judge per project, per file; on inconsistency use judgement or ask. 
 string: split lines, ideally one variable per line; judge per case. Never remove comments not
 asked to remove, including empty ones; some exist for style.
 
+User HATES seeing a big block of code with no line spacing between sections. User HATES comments
+that explain the obvious. DO NOT DO THAT.
+
 **How to apply:** Before presenting code, check every declaration. Rename one-character names
 that are not M/N or short loop indices. Rename ALL_CAPS non-macros to CamelCase. Diff against
 original to confirm no comment dropped.

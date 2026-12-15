@@ -63,7 +63,10 @@ configure_pi() {
     local agent="$HOMEDIR/.pi/agent"
     mkdir -p "$agent/themes" "$agent/extensions/pi-permission-system" "$agent/skills"
     link_to_home "Pi config" "agentfiles/pi/settings.json" ".pi/agent/settings.json"
-    link_to_home "Pi model overrides" "agentfiles/pi/models.json" ".pi/agent/models.json"
+
+    update_json "$src/models.json" "$agent/models.json" providers || exit 1
+    update_json "$src/mcp.json" "$agent/mcp.json" mcpServers || exit 1
+
     link_to_home "Pi keybindings" "agentfiles/pi/keybindings.json" ".pi/agent/keybindings.json"
     link_to_home "Pi prompt" "agentfiles/pi/AGENTS.md" ".pi/agent/AGENTS.md"
     # Themes, one file each.
@@ -71,7 +74,8 @@ configure_pi() {
 
     # Extensions, one directory per feature, linked for automatic discovery.
     local extension
-    for extension in paranoia-blues permission-focus memory scratch footer montifier prefix-history; do
+    for extension in paranoia-blues permission-focus memory scratch footer montifier prefix-history \
+                     model-discovery; do
         link_directory "$src/extensions/$extension" "$agent/extensions/$extension"
     done
     # Rulebook of the permission engine (the package pinned in settings.json reads it here).
