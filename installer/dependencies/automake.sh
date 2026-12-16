@@ -6,7 +6,6 @@ AUTOMAKE_VERSION="1.16.5"
 install_automake() {
     echo "Installing automake"
 
-    local TMPDIR=$(build_tmpdir automake)
     local PACKAGEURLS=(
         "https://ftpmirror.gnu.org/gnu/automake/automake-$AUTOMAKE_VERSION.tar.xz"
         "https://ftp.gnu.org/gnu/automake/automake-$AUTOMAKE_VERSION.tar.xz"
@@ -15,8 +14,8 @@ install_automake() {
     local PACKAGEDIRNAME="automake-$AUTOMAKE_VERSION"
     
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMPDIR
+    TMPDIR=$(build_tmpdir automake) || return 1
 
     cd $TMPDIR && \
         fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \

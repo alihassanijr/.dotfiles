@@ -6,7 +6,6 @@ BISON_VERSION="3.8.2"
 install_bison() {
   echo "Installing dependency: bison"
 
-  local TMPDIR=$(build_tmpdir bison)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/bison/bison-$BISON_VERSION.tar.xz"
     "https://ftp.gnu.org/gnu/bison/bison-$BISON_VERSION.tar.xz"
@@ -15,8 +14,8 @@ install_bison() {
   local PACKAGEDIRNAME="bison-$BISON_VERSION"
 
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir bison) || return 1
 
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \

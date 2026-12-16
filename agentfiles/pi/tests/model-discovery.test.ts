@@ -43,6 +43,29 @@ test("discovers distinct IDs, honors limits and never trusts remote routing fiel
   assert.ok(!JSON.stringify(ctx.stored).includes("test-key"));
 });
 
+test("provider reasoning defaults fill gaps without overriding explicit capabilities", async () => {
+  const config = {
+    ...Config,
+    defaultReasoning: true,
+    models: [{ id: "disabled", reasoning: false }, { id: "local" }],
+  };
+  const request = async () => Response.json({ data: [
+    "bare", { id: "unspecified" }, { id: "plain", reasoning: false },
+    { id: "enabled", reasoning: true }, { id: "disabled", reasoning: true },
+  ] });
+
+  const ctx = context();
+  const refresh = discovery("example", () => config, request).refreshModels!;
+  const models = await refresh(ctx);
+  assert.deepEqual(models.map(model => "reasoning" in model && model.reasoning),
+    [true, true, false, true, false, true]);
+  assert.deepEqual(await refresh({ ...ctx, allowNetwork: false }), models);
+
+  const defaults = await discovery("example", () => Config, request).refreshModels!(context());
+  assert.deepEqual(defaults.map(model => "reasoning" in model && model.reasoning),
+    [false, false, false, true, true]);
+});
+
 test("offline restores the last good catalog; failed refreshes don't replace it", async () => {
   const ctx = context();
   const config = { ...Config, models: [{ id: "local" }] };

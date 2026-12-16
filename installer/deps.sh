@@ -180,12 +180,6 @@ ensure_ncurses() {
   check_and_install_dependency "ncurses" "$NCDIR/bin/ncursesw6-config" "install_ncurses"
 }
 
-# Node
-source installer/dependencies/node.sh
-ensure_node() {
-  check_and_install_dependency "node" "$LOCALDIR/bin/node" "install_node"
-}
-
 # parallel
 source installer/dependencies/parallel.sh
 ensure_parallel() {

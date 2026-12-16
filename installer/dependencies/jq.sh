@@ -12,13 +12,12 @@ install_jq() {
     return 1
   }
 
-  local TMPDIR=$(build_tmpdir jq)
   local PACKAGEREPO="https://github.com/jqlang/jq.git"
   local PACKAGEDIRNAME="jq-$JQ_VERSION"
 
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir jq) || return 1
 
   cd $TMPDIR && \
     git clone --depth 1 --branch jq-$JQ_VERSION $PACKAGEREPO $PACKAGEDIRNAME && \

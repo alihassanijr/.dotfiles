@@ -7,15 +7,14 @@ VIFM_VERSION="0.14.4"
 
 install_vifm() {
     if [[ -f "$NCDIR/bin/ncursesw6-config" ]]; then
-        local TMPDIR=$(build_tmpdir vifm)
         local PACKAGEURL="https://github.com/vifm/vifm/releases/download/v$VIFM_VERSION/vifm-$VIFM_VERSION.tar.bz2"
         local PACKAGETARNAME="vifm-$VIFM_VERSION.tar.bz2"
         local PACKAGEDIRNAME="vifm-$VIFM_VERSION"
         local NCARG="--with-curses=$NCDIR --with-curses-name=ncursesw"
 
         cd $THISDIR
-        rm -rf $TMPDIR
-        mkdir -p $TMPDIR
+        local TMPDIR
+        TMPDIR=$(build_tmpdir vifm) || return 1
 
         cd $TMPDIR && \
             fetch_package $PACKAGETARNAME $PACKAGEURL && \

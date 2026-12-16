@@ -7,14 +7,13 @@ HTOP_VERSION="3.5.1"
 
 install_htop() {
     if [[ -f "$NCDIR/bin/ncursesw6-config" ]]; then
-        local TMPDIR=$(build_tmpdir htop)
         local PACKAGEURL="https://github.com/htop-dev/htop/archive/refs/tags/$HTOP_VERSION.tar.gz"
         local PACKAGETARNAME="htop-$HTOP_VERSION.tar.gz"
         local PACKAGEDIRNAME="htop-$HTOP_VERSION"
 
         cd $THISDIR
-        rm -rf $TMPDIR
-        mkdir -p $TMPDIR
+        local TMPDIR
+        TMPDIR=$(build_tmpdir htop) || return 1
 
         cd $TMPDIR && \
             fetch_package $PACKAGETARNAME $PACKAGEURL && \

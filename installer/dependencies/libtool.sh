@@ -6,7 +6,6 @@ LIBTOOL_VERSION="2.4.7"
 install_libtool() {
   echo "Installing dependency: libtool"
   
-  local TMPDIR=$(build_tmpdir libtool)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/libtool/libtool-$LIBTOOL_VERSION.tar.xz"
     "https://ftp.gnu.org/gnu/libtool/libtool-$LIBTOOL_VERSION.tar.xz"
@@ -15,8 +14,8 @@ install_libtool() {
   local PACKAGEDIRNAME="libtool-$LIBTOOL_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir libtool) || return 1
   
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \

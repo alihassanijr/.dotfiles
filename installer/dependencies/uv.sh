@@ -4,15 +4,14 @@
 UV_VERSION="0.11.23"
 
 install_uv() {
-  local TMPDIR=$(build_tmpdir uv)
   local PACKAGEURLS=(
       "https://releases.astral.sh/github/uv/releases/download/$UV_VERSION/uv-installer.sh"
   )
   local PACKAGE_INSTALLER_FN="uv-installer.sh"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir uv) || return 1
 
   cd $TMPDIR && \
       fetch_package $PACKAGE_INSTALLER_FN "${PACKAGEURLS[@]}" && \

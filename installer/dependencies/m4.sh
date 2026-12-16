@@ -6,7 +6,6 @@ M4_VERSION="1.4.19"
 install_m4() {
     echo "Installing m4"
 
-    local TMPDIR=$(build_tmpdir m4)
     local PACKAGEURLS=(
         "https://ftpmirror.gnu.org/gnu/m4/m4-$M4_VERSION.tar.xz"
         "https://ftp.gnu.org/gnu/m4/m4-$M4_VERSION.tar.xz"
@@ -15,8 +14,8 @@ install_m4() {
     local PACKAGEDIRNAME="m4-$M4_VERSION"
     
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMPDIR
+    TMPDIR=$(build_tmpdir m4) || return 1
 
     # Bundled gnulib fails to compile under the default C standard of newer compilers.
     if require_gcc17_pin; then

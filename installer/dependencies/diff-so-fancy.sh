@@ -8,14 +8,13 @@ DIFF_SO_FANCY_VERSION="1.4.10"
 
 install_diff_so_fancy() {
     echo "Setting up diff-so-fancy"
-    local TMPDIR=$(build_tmpdir diff_so_fancy)
     local PACKAGEURL="https://github.com/so-fancy/diff-so-fancy/archive/refs/tags/v$DIFF_SO_FANCY_VERSION.tar.gz"
     local PACKAGETARNAME="diff-so-fancy-$DIFF_SO_FANCY_VERSION.tar.gz"
     local PACKAGEDIRNAME="diff-so-fancy-$DIFF_SO_FANCY_VERSION"
 
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMPDIR
+    TMPDIR=$(build_tmpdir diff_so_fancy) || return 1
 
     cd $TMPDIR && \
         fetch_package $PACKAGETARNAME $PACKAGEURL && \

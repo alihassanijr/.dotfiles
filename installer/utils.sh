@@ -49,16 +49,50 @@ fetch_package() {
   return 1
 }
 
-build_tmpdir() {
-  # Pick a build temp dir. Under BUILD_ONLY (containerized builds that ship the
-  # tree) use an OS-generated tmp dir to avoid conflicts and keep $THISDIR clean;
-  # otherwise use a predictable local dir under $THISDIR.
-  local NAME=$1
-  if [[ "$BUILD_ONLY" -eq 1 ]]; then
-    mktemp -d
+verify_sha256() {
+  # Usage: verify_sha256 <file> <expected_hash>
+  local FILE=$1
+  local EXPECTED=$2
+  local ACTUAL
+  if program_exists shasum; then
+    ACTUAL=$(shasum -a 256 "$FILE" | awk '{print $1}')
+  elif program_exists sha256sum; then
+    ACTUAL=$(sha256sum "$FILE" | awk '{print $1}')
   else
-    echo "$THISDIR/tmp_$NAME"
+    echo "No sha256 tool (shasum/sha256sum) found; cannot verify $FILE."
+    return 1
   fi
+  if [[ "$ACTUAL" != "$EXPECTED" ]]; then
+    echo "Hash mismatch for $FILE"
+    echo "  expected: $EXPECTED"
+    echo "  actual:   $ACTUAL"
+    return 1
+  fi
+}
+
+build_tmpdir() {
+  # Create and print a fresh build temp dir. Under BUILD_ONLY (containerized builds
+  # that ship the tree) use an OS-generated tmp dir to avoid conflicts and keep
+  # $THISDIR clean; otherwise reset a predictable local dir under $THISDIR.
+  local NAME=$1
+  if [[ -z "$NAME" ]]; then
+    err "build_tmpdir: missing name" >&2
+    return 1
+  fi
+  local DIR
+  if [[ "$BUILD_ONLY" -eq 1 ]]; then
+    DIR=$(mktemp -d) || {
+      err "build_tmpdir: mktemp -d failed for $NAME" >&2
+      return 1
+    }
+  else
+    DIR="$THISDIR/tmp_$NAME"
+    rm -rf "$DIR" && mkdir -p "$DIR" || {
+      err "build_tmpdir: failed to prepare $DIR" >&2
+      return 1
+    }
+  fi
+  echo "$DIR"
 }
 
 require_gcc17_pin() {

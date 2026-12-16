@@ -25,7 +25,6 @@ install_libevent() {
 
   echo "Installing dependency: libevent"
   
-  local TMPDIR=$(build_tmpdir libevent)
   local PACKAGEURL="https://github.com/libevent/libevent/archive/refs/tags/release-$LIBEVENT_VERSION-stable.tar.gz"
   local PACKAGETARNAME="libevent-release-$LIBEVENT_VERSION-stable.tar.gz"
   local PACKAGEDIRNAME="libevent-release-$LIBEVENT_VERSION-stable"
@@ -35,8 +34,8 @@ install_libevent() {
   fi
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir libevent) || return 1
   
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
@@ -66,14 +65,13 @@ install_libevent() {
 install_utf8proc() {
   echo "Installing dependency: utf8proc"
   
-  local TMPDIR=$(build_tmpdir utf8proc)
   local PACKAGEURL="https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v$UTF8PROC_VERSION.tar.gz"
   local PACKAGETARNAME="utf8proc.tar.gz"
   local PACKAGEDIRNAME="utf8proc-$UTF8PROC_VERSION/"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir utf8proc) || return 1
   
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
@@ -116,14 +114,13 @@ install_tmux_dependencies() {
 }
 
 build_tmux() {
-  local TMPDIR=$(build_tmpdir tmux)
   local PACKAGEURL=$TMUX_URL
   local PACKAGETARNAME="tmux-$TMUX_VERSION.tar.gz"
   local PACKAGEDIRNAME="tmux-$TMUX_VERSION/"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir tmux) || return 1
 
   if [[ "$_OS_NAME" == "darwin" ]]; then
     ADDITIONAL_TMUX_CONF_ARGS="-with-TERM=screen-256color"

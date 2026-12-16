@@ -6,14 +6,13 @@ PKG_CONFIG_VERSION="0.29.2"
 install_pkg_config() {
     echo "Installing pkg-config"
 
-    local TMPDIR=$(build_tmpdir pkg-config)
     local PACKAGEURL="https://pkgconfig.freedesktop.org/releases/pkg-config-$PKG_CONFIG_VERSION.tar.gz"
     local PACKAGETARNAME="pkg-config-$PKG_CONFIG_VERSION.tar.gz"
     local PACKAGEDIRNAME="pkg-config-$PKG_CONFIG_VERSION"
     
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMPDIR
+    TMPDIR=$(build_tmpdir pkg-config) || return 1
 
     cd $TMPDIR && \
         curl -o $PACKAGETARNAME $PACKAGEURL && \

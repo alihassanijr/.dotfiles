@@ -4,7 +4,6 @@
 PARALLEL_VERSION="20260522"
 
 install_parallel() {
-  local TMPDIR=$(build_tmpdir parallel)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/parallel/parallel-$PARALLEL_VERSION.tar.bz2"
     "https://ftp.gnu.org/gnu/parallel/parallel-$PARALLEL_VERSION.tar.bz2"
@@ -13,8 +12,8 @@ install_parallel() {
   local PACKAGEDIRNAME="parallel-$PARALLEL_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir parallel) || return 1
   
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \

@@ -9,14 +9,13 @@ install_cmatrix() {
   fi
 
   if [[ -f "$NCDIR/bin/ncursesw6-config" ]]; then
-    local TMPDIR=$(build_tmpdir cmatrix)
     local PACKAGEURL="https://github.com/abishekvashok/cmatrix/archive/refs/tags/v$CMATRIX_VERSION.tar.gz"
     local PACKAGETARNAME="cmatrix-$CMATRIX_VERSION.tar.gz"
     local PACKAGEDIRNAME="cmatrix-$CMATRIX_VERSION"
 
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMPDIR
+    TMPDIR=$(build_tmpdir cmatrix) || return 1
 
     # MacOS fix
     local ADDITIONAL_C_FLAGS="-I$NCDIR/include -I$NCDIR/include/ncursesw"

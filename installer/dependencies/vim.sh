@@ -16,7 +16,6 @@ install_vim() {
     #    mac.
     # D. Obviously installing to ~/.local/bin -- sourced in commonrc.
     if [[ -f "$NCDIR/bin/ncursesw6-config" ]]; then
-        local TMPDIR=$(build_tmpdir vim)
         local PACKAGEURL="https://github.com/vim/vim/archive/refs/tags/v$VIM_VERSION.tar.gz"
         local PACKAGETARNAME="vim-$VIM_VERSION.tar.gz"
         local PACKAGEDIRNAME="vim-$VIM_VERSION"
@@ -65,8 +64,8 @@ install_vim() {
         echo "Installing vim with additional args: $ADDITIONAL_VIM_CONF_ARGS"
 
         cd $THISDIR
-        rm -rf $TMPDIR
-        mkdir -p $TMPDIR
+        local TMPDIR
+        TMPDIR=$(build_tmpdir vim) || return 1
 
         cd $TMPDIR && \
             fetch_package $PACKAGETARNAME $PACKAGEURL && \
@@ -108,27 +107,6 @@ install_vim() {
 
 ### LARGE PLUGINS
 
-verify_sha256() {
-    # Usage: verify_sha256 <file> <expected_hash>
-    local FILE=$1
-    local EXPECTED=$2
-    local ACTUAL
-    if program_exists shasum; then
-        ACTUAL=$(shasum -a 256 "$FILE" | awk '{print $1}')
-    elif program_exists sha256sum; then
-        ACTUAL=$(sha256sum "$FILE" | awk '{print $1}')
-    else
-        echo "No sha256 tool (shasum/sha256sum) found; cannot verify $FILE."
-        return 1
-    fi
-    if [[ "$ACTUAL" != "$EXPECTED" ]]; then
-        echo "Hash mismatch for $FILE"
-        echo "  expected: $EXPECTED"
-        echo "  actual:   $ACTUAL"
-        return 1
-    fi
-}
-
 fetch_vim_pack_large_plugin() {
     # Usage: fetch_vim_pack_large_plugin <name> <url> <sha256> <tarball_topdir>
     local NAME=$1          # target dir name under config/vim/pack-large
@@ -145,9 +123,8 @@ fetch_vim_pack_large_plugin() {
         return 0
     fi
 
-    local TMPDIR=$(build_tmpdir "vim-$NAME")
-    rm -rf "$TMPDIR"
-    mkdir -p "$TMPDIR"
+    local TMPDIR
+    TMPDIR=$(build_tmpdir "vim-$NAME") || return 1
 
     local TARBALL="$TMPDIR/$NAME.tar.gz"
     if ! fetch_package "$TARBALL" "$URL"; then

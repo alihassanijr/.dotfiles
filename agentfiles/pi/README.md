@@ -52,6 +52,11 @@ A failed or empty response leaves that catalog in place. Each unique ID is offer
 model, not tested for chat or tool support. Missing token limits use Pi's `models.json` defaults;
 use `modelOverrides` for capabilities the endpoint doesn't report.
 
+Set `"defaultReasoning": true` on a provider to enable thinking controls when its catalog
+omits a boolean `reasoning` flag. Explicit `true` or `false` from the endpoint takes precedence.
+Use `modelOverrides` with `"reasoning": false` or `true` for individual model IDs. After changing
+`defaultReasoning`, open `/model` online to refresh the cached capabilities.
+
 ## Permissions
 
 - Engine: `@gotgenes/pi-permission-system`, pinned in `settings.json`. Pi installs the pinned

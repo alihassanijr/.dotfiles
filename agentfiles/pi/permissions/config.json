@@ -12,6 +12,9 @@
   // Hold only the remaining asks while the user types; release them to the engine, not to the tool.
   "authorizerChain": ["paranoia-blues", "permission-focus"],
 
+  // A dialog hotkey only arms its decision; a second press of the same key commits it.
+  "doublePressToConfirm": true,
+
   "permission": {
     // Anything no rule names.
     "*": "ask",

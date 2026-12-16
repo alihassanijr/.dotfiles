@@ -6,7 +6,6 @@ SED_VERSION="4.9"
 install_gnu_sed() {
   echo "Installing dependency: gnu sed"
   
-  local TMPDIR=$(build_tmpdir gnu_sed)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/sed/sed-$SED_VERSION.tar.xz"
     "https://ftp.gnu.org/gnu/sed/sed-$SED_VERSION.tar.xz"
@@ -15,8 +14,8 @@ install_gnu_sed() {
   local PACKAGEDIRNAME="sed-$SED_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir gnu_sed) || return 1
   
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \

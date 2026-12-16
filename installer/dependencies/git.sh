@@ -11,14 +11,13 @@ install_git() {
     MAKECMND="make"
   fi
 
-  local TMPDIR=$(build_tmpdir git)
   local PACKAGEURL="https://mirrors.edge.kernel.org/pub/software/scm/git/git-$GIT_VERSION.tar.xz"
   local PACKAGETARNAME="git-$GIT_VERSION.tar.xz"
   local PACKAGEDIRNAME="git-$GIT_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir git) || return 1
   
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \

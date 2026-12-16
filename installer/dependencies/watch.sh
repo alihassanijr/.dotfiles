@@ -5,7 +5,6 @@ PROCPS_VERSION="4.0.4"
 install_watch() {
   echo "Installing procps/watch"
 
-  local TMPDIR=$(build_tmpdir watch)
   local PACKAGEURLS=(
     "https://downloads.sourceforge.net/project/procps-ng/Production/procps-ng-$PROCPS_VERSION.tar.xz"
     "https://newcontinuum.dl.sourceforge.net/project/procps-ng/Production/procps-ng-$PROCPS_VERSION.tar.xz"
@@ -14,8 +13,8 @@ install_watch() {
   local PACKAGEDIRNAME="procps-ng-$PROCPS_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir watch) || return 1
 
   cd $TMPDIR && \
       fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \

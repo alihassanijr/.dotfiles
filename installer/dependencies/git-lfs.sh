@@ -4,13 +4,10 @@
 GITLFS_VERSION="3.7.0"
 
 install_git_lfs() {
-    local TMPDIR=$(build_tmpdir git_lfs)
     local GITLFSURL=""
     local arch="$(uname -m)"
     
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
 
     if [[ "$_OS_NAME" == "darwin"* ]] && [[ "$arch" == "x86_64" ]]; then
         GITLFSURL="https://github.com/git-lfs/git-lfs/releases/download/v$GITLFS_VERSION/git-lfs-darwin-amd64-v$GITLFS_VERSION.zip"
@@ -24,6 +21,8 @@ install_git_lfs() {
         GITLFSURL="https://github.com/git-lfs/git-lfs/releases/download/v$GITLFS_VERSION/git-lfs-linux-arm64-v$GITLFS_VERSION.tar.gz"
     fi
     if [[ "$GITLFSURL" != "" ]]; then
+        local TMPDIR
+        TMPDIR=$(build_tmpdir git_lfs) || return 1
         echo "Fetching static git-lfs binaries"
         if [[ $GITLFSURL == *"zip"* ]]; then
             cd $TMPDIR && \

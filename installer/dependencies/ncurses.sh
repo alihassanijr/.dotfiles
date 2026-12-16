@@ -5,15 +5,14 @@
 NCURSES_VERSION="6.4"
 
 install_ncurses() {
-    local TMPDIR=$(build_tmpdir ncurses)
     local NCURSESURLS=(
         "https://invisible-mirror.net/archives/ncurses/ncurses-$NCURSES_VERSION.tar.gz"
         "https://ftp.gnu.org/pub/gnu/ncurses/ncurses-$NCURSES_VERSION.tar.gz"
     )
     
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMPDIR
+    TMPDIR=$(build_tmpdir ncurses) || return 1
 
     # ncurses fails to compile under the default C standard of newer compilers. configure
     # below is handed its own CFLAGS, which overrides the environment, so the pin goes there.

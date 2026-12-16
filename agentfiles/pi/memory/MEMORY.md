@@ -4,7 +4,7 @@
 - [RARELY USE GENERAL KNOWLEDGE](memory/feedback-rarely-use-general-knowledge.md) — answer from fetched docs/code, not pretraining memory, unless indisputable; else say "not in sources"
 - [Environment](memory/feedback-environment-never-assume.md) — custom PATH/LD_LIBRARY_PATH, split edit/build/run machines, GNU on mac, shell usually zsh; never probe, build, run, or touch outside working dir; `python3` not venv path; ask
 - [Git](memory/feedback-never-touch-git-state.md) — no state-changing git unless user says git OK; user owns commits; "leave git to me" = no git at all; plain rm/mv
-- [No compound requests](memory/feedback-no-compound-requests.md) — one simple bash command per call; one MCP/external read per turn
+- [No compound requests](memory/feedback-no-compound-requests.md) One simple bash command per call; several MCP/search/fetch calls are fine while working on the user's request
 - [NO SNOOPING](memory/feedback-no-snooping.md) — no git, no browsing env/history/unrelated files; asked to implement, implement; missing context → ask
 - [Shell edits need asking](memory/feedback-shell-edits-need-asking.md) — file changes through the editing tool the user approves; `sed -i` / redirects / scripted rewrites only after asking and a yes for that edit
 

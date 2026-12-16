@@ -4,7 +4,6 @@
 MAKE_VERSION="4.4.1"
 
 install_make() {
-  local TMPDIR=$(build_tmpdir make)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/make/make-$MAKE_VERSION.tar.gz"
     "https://ftp.gnu.org/gnu/make/make-$MAKE_VERSION.tar.gz"
@@ -13,8 +12,8 @@ install_make() {
   local PACKAGEDIRNAME="make-$MAKE_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir make) || return 1
   
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \

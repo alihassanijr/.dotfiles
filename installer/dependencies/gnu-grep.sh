@@ -6,7 +6,6 @@ GREP_VERSION="3.12"
 install_gnu_grep() {
   echo "Installing dependency: gnu grep"
   
-  local TMPDIR=$(build_tmpdir gnu_grep)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/grep/grep-$GREP_VERSION.tar.xz"
     "https://ftp.gnu.org/gnu/grep/grep-$GREP_VERSION.tar.xz"
@@ -15,8 +14,8 @@ install_gnu_grep() {
   local PACKAGEDIRNAME="grep-$GREP_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir gnu_grep) || return 1
   
   cd $TMPDIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \

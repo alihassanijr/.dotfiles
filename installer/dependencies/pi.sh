@@ -6,23 +6,36 @@
 
 PI_VERSION="1.10.0"
 
-install_pi() {
-    local TMPDIR=$(build_tmpdir pi)
-    local arch="$(uname -m)"
-    local platform=""
+install_pi() (
+    set +e
 
-    if [[ "$_OS_NAME" == "darwin" ]] && [[ "$arch" == "arm64" || "$arch" == "aarch64" ]]; then
+    # Dependency: node (pi installs pinned packages in settings.json via npm)
+    source installer/dependencies/node.sh
+    check_and_install_dependency "node" "$LOCALDIR/bin/node" "install_node" || {
+        echo "pi dependency resolution failed. Won't attempt install."
+        return 1
+    }
+
+    local platform=""
+    local sha256=""
+
+    # Hashes: https://github.com/earendil-works/pi/releases/tag/v$PI_VERSION
+    if [[ "$_OS_NAME" == "darwin" ]] && [[ "$_ARCH" == "arm64" || "$_ARCH" == "aarch64" ]]; then
         platform="darwin-arm64"
-    elif [[ "$_OS_NAME" == "darwin" ]] && [[ "$arch" == "x86_64" ]]; then
+        sha256="f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f"
+    elif [[ "$_OS_NAME" == "darwin" ]] && [[ "$_ARCH" == "x86_64" ]]; then
         platform="darwin-x64"
-    elif [[ "$_OS_NAME" == "linux" ]] && [[ "$arch" == "aarch64" || "$arch" == "arm64" ]]; then
+        sha256="ef00212bb6347f81c9c0ab1fde4d07ba958ffb26078e07e6c6202ab1907fe4e6"
+    elif [[ "$_OS_NAME" == "linux" ]] && [[ "$_ARCH" == "aarch64" || "$_ARCH" == "arm64" ]]; then
         platform="linux-arm64"
-    elif [[ "$_OS_NAME" == "linux" ]] && [[ "$arch" == "x86_64" ]]; then
+        sha256="8a481b3a167f8442813e2263b1f6025a99480ac39b1d02f841b4627a8b2aaaba"
+    elif [[ "$_OS_NAME" == "linux" ]] && [[ "$_ARCH" == "x86_64" ]]; then
         platform="linux-x64"
+        sha256="9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82"
     fi
 
     if [[ "$platform" == "" ]]; then
-        echo "Failed to install pi: unsupported platform $_OS_NAME/$arch."
+        echo "Failed to install pi: unsupported platform $_OS_NAME/$_ARCH."
         return 1
     fi
 
@@ -31,11 +44,12 @@ install_pi() {
     local PIDIR="${LOCALDIR%/}/extras/pi"
 
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMPDIR
+    TMPDIR=$(build_tmpdir pi) || return 1
 
     cd $TMPDIR && \
         fetch_package $PACKAGETARNAME $PACKAGEURL && \
+        verify_sha256 $PACKAGETARNAME $sha256 && \
         tar -xzf $PACKAGETARNAME && \
         rm $PACKAGETARNAME && \
         mkdir -p "${LOCALDIR%/}/extras" "${LOCALDIR%/}/bin" && \
@@ -53,7 +67,7 @@ install_pi() {
 
     cd $THISDIR
     rm -rf $TMPDIR
-}
+)
 
 configure_pi() {
     # Pi keeps config and state in ~/.pi/agent. Skills, extensions and memory layers are one

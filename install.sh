@@ -98,7 +98,6 @@ ensure_cmake
 ensure_git_lfs
 ensure_parallel
 ensure_jq
-ensure_node
 
 # Everyday
 ensure_clang_format

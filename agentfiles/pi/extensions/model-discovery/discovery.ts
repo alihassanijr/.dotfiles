@@ -5,6 +5,7 @@ type ChatModel = Model<Api>;
 
 export interface ProviderSettings {
   discoverModels?: boolean;
+  defaultReasoning?: boolean;
   baseUrl?: string;
   api?: Api;
   compat?: ChatModel["compat"];
@@ -18,11 +19,11 @@ function limit(fallback: number, ...values: unknown[]): number {
 
 // Only accept descriptive metadata from the endpoint, never routing or auth fields.
 function chatModel(provider: string, baseUrl: string, api: Api, id: string,
-                   item: Record<string, unknown> = {}): ChatModel {
+                   defaultReasoning: boolean, item: Record<string, unknown> = {}): ChatModel {
   return {
     provider, baseUrl, api, id,
     name: typeof item.name === "string" && item.name.trim() ? item.name : id,
-    reasoning: item.reasoning === true,
+    reasoning: typeof item.reasoning === "boolean" ? item.reasoning : defaultReasoning,
     input: Array.isArray(item.input) && item.input.includes("image") ? ["text", "image"] : ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     // Pi's models.json defaults when the server supplies only IDs.
@@ -41,7 +42,9 @@ export function discovery(provider: string, settings: () => ProviderSettings | u
       if (config?.discoverModels !== true || !config.api || !baseUrl || config.baseUrl !== baseUrl) {
         throw new Error(`${provider}: check discoverModels, api and baseUrl, then /reload.`);
       }
+
       const { api } = config;
+      const defaultReasoning = config.defaultReasoning === true;
       const models = new Map<string, ChatModel>();
 
       // Pi runs this offline phase first. A failed live refresh leaves this list in place.
@@ -82,7 +85,7 @@ export function discovery(provider: string, settings: () => ProviderSettings | u
           const item = typeof entry === "string" ? { id: entry } : entry;
           const id = item?.id;
           if (typeof id !== "string" || !id.trim() || models.has(id)) continue;
-          models.set(id, chatModel(provider, baseUrl, api, id, item));
+          models.set(id, chatModel(provider, baseUrl, api, id, defaultReasoning, item));
         }
 
         if (!models.size) throw new Error(`${provider}: /models returned no usable IDs.`);
@@ -91,7 +94,8 @@ export function discovery(provider: string, settings: () => ProviderSettings | u
 
       // Apply local definitions after caching. Pi applies modelOverrides last.
       for (const entry of config.models ?? []) {
-        const base = models.get(entry.id) ?? chatModel(provider, baseUrl, api, entry.id);
+        const base = models.get(entry.id) ??
+          chatModel(provider, baseUrl, api, entry.id, defaultReasoning);
         models.set(entry.id, { ...base, ...entry });
       }
       return [...models.values()].map(model => ({ ...model, compat: model.compat ?? config.compat }));

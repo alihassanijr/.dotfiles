@@ -5,14 +5,13 @@
 FZF_VERSION="0.73.1"
 
 install_fzf() {
-    local TMPDIR=$(build_tmpdir fzf)
     local PACKAGEURL="https://github.com/junegunn/fzf/archive/refs/tags/v$FZF_VERSION.tar.gz"
     local PACKAGETARNAME="fzf-$FZF_VERSION.tar.gz"
     local PACKAGEDIRNAME="fzf-$FZF_VERSION"
 
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMPDIR
+    TMPDIR=$(build_tmpdir fzf) || return 1
 
     cd $TMPDIR && \
         fetch_package $PACKAGETARNAME $PACKAGEURL && \

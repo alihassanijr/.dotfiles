@@ -6,7 +6,6 @@
 BASH_VERSION="5.3"
 
 build_bash() {
-  local TMPDIR=$(build_tmpdir bash)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/bash/bash-$BASH_VERSION.tar.gz"
     "https://ftp.gnu.org/gnu/bash/bash-$BASH_VERSION.tar.gz"
@@ -17,8 +16,8 @@ build_bash() {
   local PACKAGEDIRNAME="bash-$BASH_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir bash) || return 1
   
   # NOTE: in some os-es, bash builder ignores curses lib paths in LD_LIBRARY_PATH
   cd $TMPDIR && \

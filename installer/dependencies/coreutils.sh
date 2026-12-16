@@ -6,7 +6,6 @@ COREUTILS_VERSION="9.5"
 install_coreutils() {
   echo "Installing dependency: coreutils"
   
-  local TMPDIR=$(build_tmpdir coreutils)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/coreutils/coreutils-$COREUTILS_VERSION.tar.xz"
     "https://ftp.gnu.org/gnu/coreutils/coreutils-$COREUTILS_VERSION.tar.xz"
@@ -15,8 +14,8 @@ install_coreutils() {
   local PACKAGEDIRNAME="coreutils-$COREUTILS_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMPDIR
+  TMPDIR=$(build_tmpdir coreutils) || return 1
   
   if [[ -d "$LOCALDIR/lib/perl5/" ]]; then
     export PERL5LIB=$LOCALDIR/lib/perl5/
