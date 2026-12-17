@@ -1,4 +1,4 @@
-.PHONY=install check test-claude-hooks
+.PHONY=install check test-claude-hooks test-pi
 
 WORKERS ?=
 BUILD_ONLY ?= 0
@@ -21,3 +21,7 @@ check:
 test-claude-hooks:
 	sh agentfiles/claude/hooks/test_guard.sh
 	sh agentfiles/claude/hooks/time_guard.sh
+
+# Pi extension tests: offline, no Pi process or provider. Needs node with TypeScript support.
+test-pi:
+	node --test --test-reporter=spec agentfiles/pi/tests/*.test.ts

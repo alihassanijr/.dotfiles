@@ -64,10 +64,10 @@ install_vim() {
         echo "Installing vim with additional args: $ADDITIONAL_VIM_CONF_ARGS"
 
         cd $THISDIR
-        local TMPDIR
-        TMPDIR=$(build_tmpdir vim) || return 1
+        local TMP_BUILD_DIR
+        TMP_BUILD_DIR=$(build_tmpdir vim) || return 1
 
-        cd $TMPDIR && \
+        cd $TMP_BUILD_DIR && \
             fetch_package $PACKAGETARNAME $PACKAGEURL && \
             tar -xzf $PACKAGETARNAME && \
             rm $PACKAGETARNAME && \
@@ -93,12 +93,12 @@ install_vim() {
         if [ $? -ne 0 ]; then
             echo "vim build failed."
             cd $THISDIR
-            rm -rf $TMPDIR
+            rm -rf $TMP_BUILD_DIR
             return 1
         fi
 
         cd $THISDIR
-        rm -rf $TMPDIR
+        rm -rf $TMP_BUILD_DIR
     else
         echo "ncurses not found! Vim requires ncurses!"
         return 1
@@ -123,38 +123,38 @@ fetch_vim_pack_large_plugin() {
         return 0
     fi
 
-    local TMPDIR
-    TMPDIR=$(build_tmpdir "vim-$NAME") || return 1
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir "vim-$NAME") || return 1
 
-    local TARBALL="$TMPDIR/$NAME.tar.gz"
+    local TARBALL="$TMP_BUILD_DIR/$NAME.tar.gz"
     if ! fetch_package "$TARBALL" "$URL"; then
         echo "Failed to download $NAME."
-        rm -rf "$TMPDIR"
+        rm -rf "$TMP_BUILD_DIR"
         return 1
     fi
 
     # Verify the download before extracting.
     if ! verify_sha256 "$TARBALL" "$SHA256"; then
         echo "Refusing to extract $NAME."
-        rm -rf "$TMPDIR"
+        rm -rf "$TMP_BUILD_DIR"
         return 1
     fi
 
-    if ! tar -xzf "$TARBALL" -C "$TMPDIR"; then
+    if ! tar -xzf "$TARBALL" -C "$TMP_BUILD_DIR"; then
         echo "Failed to extract $NAME."
-        rm -rf "$TMPDIR"
+        rm -rf "$TMP_BUILD_DIR"
         return 1
     fi
 
     # Repopulate the (always-present) target dir with the extracted contents.
     mkdir -p "$DEST"
     rm -rf "$DEST"/* "$DEST"/.[!.]* 2>/dev/null
-    mv "$TMPDIR/$TAR_TOPDIR"/* "$DEST"/
-    mv "$TMPDIR/$TAR_TOPDIR"/.[!.]* "$DEST"/ 2>/dev/null
+    mv "$TMP_BUILD_DIR/$TAR_TOPDIR"/* "$DEST"/
+    mv "$TMP_BUILD_DIR/$TAR_TOPDIR"/.[!.]* "$DEST"/ 2>/dev/null
 
     # Stamp with the verified hash so reruns skip.
     echo "$SHA256" > "$STAMP"
-    rm -rf "$TMPDIR"
+    rm -rf "$TMP_BUILD_DIR"
     echo "Fetched $NAME ($SHA256) into $DEST"
 }
 

@@ -11,8 +11,8 @@ install_ncurses() {
     )
     
     cd $THISDIR
-    local TMPDIR
-    TMPDIR=$(build_tmpdir ncurses) || return 1
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir ncurses) || return 1
 
     # ncurses fails to compile under the default C standard of newer compilers. configure
     # below is handed its own CFLAGS, which overrides the environment, so the pin goes there.
@@ -21,7 +21,7 @@ install_ncurses() {
         NCURSES_CFLAGS="-std=gnu17 $NCURSES_CFLAGS"
     fi
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         fetch_package "ncurses-$NCURSES_VERSION.tar.gz" "${NCURSESURLS[@]}" && \
         tar -xzf ncurses*.tar.gz && \
         rm ncurses*.tar.gz && \
@@ -39,7 +39,7 @@ install_ncurses() {
     if [ $? -ne 0 ]; then
         echo "ncurses build failed."
         cd $THISDIR
-        rm -rf $TMPDIR
+        rm -rf $TMP_BUILD_DIR
         return 1
     fi
 
@@ -54,5 +54,5 @@ install_ncurses() {
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

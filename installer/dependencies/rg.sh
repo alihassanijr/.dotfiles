@@ -22,14 +22,14 @@ install_rg() {
         RGURL="https://github.com/BurntSushi/ripgrep/releases/download/$RG_VERSION/ripgrep-$RG_VERSION-aarch64-unknown-linux-gnu.tar.gz"
     fi
     if [[ "$RGURL" != "" ]]; then
-        local TMPDIR
-        TMPDIR=$(build_tmpdir rg) || return 1
+        local TMP_BUILD_DIR
+        TMP_BUILD_DIR=$(build_tmpdir rg) || return 1
         echo "Fetching static ripgrep"
-        cd $TMPDIR && fetch_package "$(basename $RGURL)" $RGURL && tar -xzf ripgrep*.tar.gz && rm ripgrep*.tar.gz && mv ripgrep*/rg $LOCALDIR/bin/rg
+        cd $TMP_BUILD_DIR && fetch_package "$(basename $RGURL)" $RGURL && tar -xzf ripgrep*.tar.gz && rm ripgrep*.tar.gz && mv ripgrep*/rg $LOCALDIR/bin/rg
         if [ $? -ne 0 ]; then
             echo "Failed to fetch/install ripgrep."
             cd $THISDIR
-            rm -rf $TMPDIR
+            rm -rf $TMP_BUILD_DIR
             return 1
         fi
     else
@@ -40,5 +40,5 @@ install_rg() {
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

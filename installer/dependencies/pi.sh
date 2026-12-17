@@ -44,10 +44,10 @@ install_pi() (
     local PIDIR="${LOCALDIR%/}/extras/pi"
 
     cd $THISDIR
-    local TMPDIR
-    TMPDIR=$(build_tmpdir pi) || return 1
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir pi) || return 1
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         fetch_package $PACKAGETARNAME $PACKAGEURL && \
         verify_sha256 $PACKAGETARNAME $sha256 && \
         tar -xzf $PACKAGETARNAME && \
@@ -61,12 +61,12 @@ install_pi() (
     if [ $? -ne 0 ]; then
         echo "pi install failed."
         cd $THISDIR
-        rm -rf $TMPDIR
+        rm -rf $TMP_BUILD_DIR
         return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 )
 
 configure_pi() {

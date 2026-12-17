@@ -39,10 +39,10 @@ install_node() (
     local PACKAGEURL="https://nodejs.org/dist/v$NODE_VERSION/$PACKAGETARNAME"
 
     cd $THISDIR
-    local TMPDIR
-    TMPDIR=$(build_tmpdir node) || return 1
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir node) || return 1
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         fetch_package $PACKAGETARNAME $PACKAGEURL && \
         verify_sha256 $PACKAGETARNAME $sha256 && \
         tar -xzf $PACKAGETARNAME && \
@@ -57,10 +57,10 @@ install_node() (
     if [ $? -ne 0 ]; then
         echo "node install failed."
         cd $THISDIR
-        rm -rf $TMPDIR
+        rm -rf $TMP_BUILD_DIR
         return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 )

@@ -34,10 +34,10 @@ install_libevent() {
   fi
   
   cd $THISDIR
-  local TMPDIR
-  TMPDIR=$(build_tmpdir libevent) || return 1
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir libevent) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xzf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -54,12 +54,12 @@ install_libevent() {
   if [ $? -ne 0 ]; then
     echo "Libevent build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 install_utf8proc() {
@@ -70,10 +70,10 @@ install_utf8proc() {
   local PACKAGEDIRNAME="utf8proc-$UTF8PROC_VERSION/"
   
   cd $THISDIR
-  local TMPDIR
-  TMPDIR=$(build_tmpdir utf8proc) || return 1
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir utf8proc) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xzf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -83,12 +83,12 @@ install_utf8proc() {
   if [ $? -ne 0 ]; then
     echo "Utf8proc build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 install_tmux_dependencies() {
@@ -119,15 +119,15 @@ build_tmux() {
   local PACKAGEDIRNAME="tmux-$TMUX_VERSION/"
   
   cd $THISDIR
-  local TMPDIR
-  TMPDIR=$(build_tmpdir tmux) || return 1
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir tmux) || return 1
 
   if [[ "$_OS_NAME" == "darwin" ]]; then
     ADDITIONAL_TMUX_CONF_ARGS="-with-TERM=screen-256color"
     export CFLAGS="-Wno-error=int-conversion -Wno-error=implicit-function-declaration ${CFLAGS:-}"
   fi
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xzf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -143,12 +143,12 @@ build_tmux() {
   if [ $? -ne 0 ]; then
     echo "Tmux build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 install_tmux() {

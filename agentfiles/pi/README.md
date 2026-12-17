@@ -178,7 +178,7 @@ transcript paging everywhere, replacing their editor cursor moves). Approval key
 the engine. While the engine's `(r)` reason box is open, the panel leaves every key to it.
 The panel uses at most half the pane height. Its frame is a faint orange when every row is
 shown, and bright, bold orange while part of the preview is out of view; its bottom line counts
-the rows shown. Completed file rows
+the lines shown. Completed file rows
 retain Pi's native history.
 
 GLOBAL layers are peers. The extension reads each direct child's `MEMORY.md` under

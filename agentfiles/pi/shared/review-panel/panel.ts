@@ -70,11 +70,11 @@ export function reviewRows(theme: Theme, view: ReviewWindow, width: number, heig
     band(tint("▎ ") + theme.style(plain(target).replaceAll("\n", " "), { fg: ink })),
   ];
   const noted = note ? ` · ${note}` : "";
-  if (minimized) return [...heading, tint(fill(`── ${body.length} rows hidden${noted} `, "─"))];
+  if (minimized) return [...heading, tint(fill(`── ${body.length} lines hidden${noted} `, "─"))];
 
   const end = view.top + view.visible;
-  const position = view.scrollable ? `rows ${view.top + 1}–${end} of ${body.length} · ${hint}` :
-    `all ${body.length} rows`;
+  const position = view.scrollable ? `lines ${view.top + 1}–${end} of ${body.length} · ${hint}` :
+    `all ${body.length} lines`;
   return [
     ...heading,
     ...body.slice(view.top, end).map((line) => paint(fill(line), bg)),
