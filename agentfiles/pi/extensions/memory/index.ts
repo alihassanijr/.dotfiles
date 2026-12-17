@@ -21,7 +21,6 @@
 // their path and read on demand.
 
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import {
@@ -29,6 +28,7 @@ import {
   type ExtensionContext,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
+import { expandHome } from "../../shared/paths.ts";
 import { type AutoSkill, branchUses, readAutoSkills, readSkill, skillRequest } from "./skills.ts";
 import {
   EmptyIndex, EntryLine, HeadingLine, IndexName, localRoot, pathName, ProjectName,
@@ -45,6 +45,8 @@ const EntryType = "memory-project";
 const PinsName = "pinned-projects.json";
 // Bytes of ALWAYS READ files inlined per session. Entries past it stay listed with their path.
 const InlineBudgetBytes = 48 * 1024;
+// Largest MEMORY.md read. An index this big is a mistake, not memory.
+const MaxIndexBytes = 256 * 1024;
 
 // Machine-local memory directory of one working directory.
 function pathMemoryDir(cwd: string): string {
@@ -70,10 +72,49 @@ function listDirs(dir: string): string[] {
   return names.filter((name) => !name.startsWith(".") && isDirectory(path.join(dir, name))).sort();
 }
 
-function readWithin(filePath: string, budget: Budget): string | undefined {
+function realPath(target: string): string | undefined {
+  try {
+    return fs.realpathSync(target);
+  } catch {
+    return undefined;
+  }
+}
+
+// Where a memory root's files may come from: the root's real path, plus the real folder of its
+// MEMORY.md when MEMORY.md and memory/ are linked there as a pair (an installer may link both
+// into one tracked folder). A memory/ linked anywhere else adds nothing, so its notes are skipped.
+function rootBases(rootDir: string): string[] {
+  const root = realPath(rootDir);
+  if (!root) return [];
+  const index = realPath(path.join(rootDir, IndexName));
+  const notes = realPath(path.join(rootDir, "memory"));
+  const paired = index && notes && notes === path.join(path.dirname(index), "memory");
+  return paired ? [root, path.dirname(index)] : [root];
+}
+
+interface MemoryFile {
+  real: string;
+  size: number;
+}
+
+// The file when its real path is a regular file inside one of `bases`; otherwise why not. The
+// loader reads with fs, outside the permission engine, so an index entry or a link must not
+// reach a key or a device through it.
+function confined(file: string, bases: readonly string[]): MemoryFile | string {
+  const real = realPath(file);
+  if (!real) return "missing";
+  if (!bases.some((base) => real.startsWith(base + path.sep))) return "outside its memory root";
+  const info = fs.statSync(real, { throwIfNoEntry: false });
+  if (!info?.isFile()) return "not a regular file";
+  return { real, size: info.size };
+}
+
+// Never read a file that cannot fit the remaining budget.
+function readWithin(file: MemoryFile, budget: Budget): string | undefined {
+  if (file.size > budget.remaining) return undefined;
   let text: string;
   try {
-    text = fs.readFileSync(filePath, "utf-8");
+    text = fs.readFileSync(file.real, "utf-8");
   } catch {
     return undefined;
   }
@@ -86,13 +127,20 @@ function readWithin(filePath: string, budget: Budget): string | undefined {
 // One memory directory rendered for the prompt: its index with absolute paths, then the full
 // text of its ALWAYS READ files. Keep the load status even when there is no text to inject.
 function renderIndex(rootDir: string, budget: Budget): { text?: string; status: string } {
+  const bases = rootBases(rootDir);
+  const index = confined(path.join(rootDir, IndexName), bases);
+  if (typeof index === "string") {
+    if (index !== "missing") return { status: `${IndexName} ${index}; not loaded` };
+    return { status: isDirectory(rootDir) ? `missing ${IndexName}` : "missing directory" };
+  }
+  if (index.size > MaxIndexBytes) {
+    return { status: `${IndexName} over ${MaxIndexBytes} bytes; not loaded` };
+  }
   let indexText: string;
   try {
-    indexText = fs.readFileSync(path.join(rootDir, IndexName), "utf-8");
+    indexText = fs.readFileSync(index.real, "utf-8");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT") return { status: `cannot read ${IndexName} (${code})` };
-    return { status: isDirectory(rootDir) ? `missing ${IndexName}` : "missing directory" };
+    return { status: `cannot read ${IndexName} (${(error as NodeJS.ErrnoException).code})` };
   }
 
   const listed: string[] = [];
@@ -100,6 +148,7 @@ function renderIndex(rootDir: string, budget: Budget): { text?: string; status: 
   let seenHeading = false;
   let alwaysRead = false;
   let entryCount = 0;
+  let skipped = 0;
 
   for (const line of indexText.split("\n")) {
     const heading = HeadingLine.exec(line);
@@ -118,10 +167,17 @@ function renderIndex(rootDir: string, budget: Budget): { text?: string; status: 
     }
     const [, title, target, hook] = entry;
     const filePath = path.resolve(rootDir, target);
-    listed.push(`- ${title} (${filePath}) ${hook}`.trimEnd());
     entryCount += 1;
-    if (alwaysRead) {
-      const body = readWithin(filePath, budget);
+    const file = confined(filePath, bases);
+    if (typeof file === "string" && file !== "missing") {
+      // Listed so the reason is visible, never read.
+      listed.push(`- ${title} (${filePath}) [not loaded: ${file}]`);
+      skipped += 1;
+      continue;
+    }
+    listed.push(`- ${title} (${filePath}) ${hook}`.trimEnd());
+    if (alwaysRead && typeof file !== "string") {
+      const body = readWithin(file, budget);
       if (body !== undefined) {
         inlined.push(`<memory_file path="${filePath}">\n${body}\n</memory_file>`);
       }
@@ -131,7 +187,8 @@ function renderIndex(rootDir: string, budget: Budget): { text?: string; status: 
   if (entryCount === 0) return { status: "no indexed entries" };
   return {
     text: [listed.join("\n").trim(), ...inlined].join("\n\n"),
-    status: `${entryCount} indexed, ${inlined.length} inlined`,
+    status: `${entryCount} indexed, ${inlined.length} inlined` +
+      (skipped ? `, ${skipped} skipped` : ""),
   };
 }
 
@@ -212,7 +269,7 @@ function rulesText(projectRoot: string, pathDir: string, projects: string[]): st
 
 function buildSection(cwd: string, projects: string[]): {
   section: string;
-  projectDetails: string[];
+  loadDetails: string[];
 } {
   const memoryRoot = path.join(getAgentDir(), "memory");
   const layers = listDirs(memoryRoot);
@@ -221,25 +278,29 @@ function buildSection(cwd: string, projects: string[]): {
   const projectRoot = projectMemoryRoot();
   const parts: string[] = [rulesText(projectRoot, pathDir, projects)];
 
+  // One load status per scope, for /refresh-memory and /memory; only projects show it in the prompt.
+  const loadDetails: string[] = [];
   for (const layer of layers) {
-    const { text } = renderIndex(path.join(memoryRoot, layer), budget);
+    const dir = path.join(memoryRoot, layer);
+    const { text, status } = renderIndex(dir, budget);
+    loadDetails.push(`GLOBAL ${dir}: ${status}`);
     if (text) parts.push(`## GLOBAL, layer ${layer}\n${text}`);
   }
-  const projectDetails: string[] = [];
   for (const project of projects) {
     const dir = path.join(projectRoot, project);
     const { text, status } = renderIndex(dir, budget);
     const missing = isDirectory(path.join(dir, "memory")) ? "" : "; missing memory/";
     const detail = `${dir}: ${status}${missing}`;
-    projectDetails.push(detail);
+    loadDetails.push(`PROJECT ${detail}`);
     parts.push(`## PROJECT ${project}\n${detail}${text ? `\n${text}` : ""}`);
   }
-  const { text } = renderIndex(pathDir, budget);
+  const { text, status } = renderIndex(pathDir, budget);
+  loadDetails.push(`PATH ${pathDir}: ${status}`);
   if (text) parts.push(`## PATH ${cwd}\n${text}`);
 
   const available = listDirs(projectRoot);
   if (available.length > 0) parts.push(`Project directories: ${available.join(", ")}.`);
-  return { section: parts.join("\n\n"), projectDetails };
+  return { section: parts.join("\n\n"), loadDetails };
 }
 
 // `none` clears the entire list. Reject an invalid list rather than applying part of it.
@@ -308,11 +369,6 @@ function completeProjects(prefix: string): AutocompleteItem[] | null {
     .filter((name) => name.startsWith(partial) && !words.includes(name))
     .map((name) => ({ value: `${lead}${name}`, label: name }));
   return items.length ? items : null;
-}
-
-function expandHome(file: string): string {
-  if (file === "~") return os.homedir();
-  return file.startsWith("~/") ? path.join(os.homedir(), file.slice(2)) : file;
 }
 
 // Real directories the loaded memory is read from: each root, plus wherever its index and notes
@@ -384,7 +440,7 @@ export default function memory(pi: ExtensionAPI): void {
   let projects: string[] = [];
   let pins: string[] = [];
   let section = "";
-  let projectDetails: string[] = [];
+  let loadDetails: string[] = [];
   let skills: LoadedSkill[] = [];
   // The file each write or edit call in flight targets, by tool call.
   const pendingWrites = new Map<string, string>();
@@ -400,11 +456,11 @@ export default function memory(pi: ExtensionAPI): void {
   // Keep prompt text stable between session start, project changes, memory writes and compactions.
   const rebuild = (ctx: ExtensionContext): void => {
     try {
-      ({ section, projectDetails } = buildSection(ctx.cwd, projects));
+      ({ section, loadDetails } = buildSection(ctx.cwd, projects));
     } catch (error) {
       // Memory must not take the session down. Load nothing and say so, never half of it.
       section = "";
-      projectDetails = ["memory failed to load"];
+      loadDetails = ["memory failed to load"];
       if (ctx.hasUI) ctx.ui.notify(`memory: failed to load (${String(error)})`, "error");
     }
     if (ctx.hasUI) {
@@ -436,7 +492,7 @@ export default function memory(pi: ExtensionAPI): void {
 
   const announce = (ctx: ExtensionContext, what: string): void => {
     const notice = `${what}. Active: ${projects.join(" ") || "none"} (applies from the next request)`;
-    ctx.ui.notify([notice, ...projectDetails].join("\n"), "info");
+    ctx.ui.notify([notice, ...loadDetails].join("\n"), "info");
   };
 
   // Distinct project names, never `none`, or an error and nothing.
@@ -632,7 +688,7 @@ export default function memory(pi: ExtensionAPI): void {
       const lines = [
         `global layers: ${listDirs(memoryRoot).join(", ") || "none"} (${memoryRoot})`,
         `projects at last refresh (last wins): ${projects.join(", ") || "none"}`,
-        ...projectDetails,
+        ...loadDetails,
         `pinned here: ${pins.join(", ") || "none"}`,
         `path scope: ${pathMemoryDir(ctx.cwd)}`,
         `prompt section: ${Buffer.byteLength(section)} bytes`,

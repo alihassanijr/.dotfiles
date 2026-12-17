@@ -25,8 +25,10 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `extensions/footer/` | `extensions/footer/` (one-line Powerline-style status bar) |
 | `extensions/montifier/` | `extensions/montifier/` (Monticello header, compact prompt panels and composer frame) |
 | [`extensions/prefix-history/`](extensions/prefix-history/README.md) | `extensions/prefix-history/` (Up/Down recall by typed prefix) |
+| [`extensions/session-branch/`](extensions/session-branch/README.md) | `extensions/session-branch/` (`/branch NAME`: standalone copy of this session) |
 | `themes/monty.json` | `themes/monty.json` (OG Blue / OG Red on the Vim GitHub Dark palette) |
 | `skills/tmnt/` | `skills/tmnt/` |
+| `skills/move-to-dotfiles/` | `skills/move-to-dotfiles/` (move a local project memory or skill into a named dotfiles repo) |
 | `memory/` | `memory/dotfiles/` |
 
 `models.json` and `mcp.json` are reference files, not symlinks. The `update_json` helper uses
@@ -86,7 +88,8 @@ even in manual mode. Explicit restrictions and shell permissions are unchanged.
 Montifier is the interactive identity, not a separate executable or session store. Run `make install`
 when adding its extension link, then restart Pi. `pi`, `~/.pi`, keybindings and permissions are unchanged.
 The header uses plain ASCII for the dome and portico; narrow panes get a compact wordmark.
-The editable draft has a closed rounded frame and retains the native working indicator. In
+The editable draft has a closed heavy frame with square corners (`┏━┓`) and retains the
+native working indicator. In
 regular mode, a sent message instead gets a slim left rail: no corner glyphs on the text rows,
 no right wall, and no decorative top or bottom row. Blank lines in the message stay intact.
 

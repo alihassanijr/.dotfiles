@@ -3,12 +3,21 @@
 Paul Simon got his knocking around New York City. This one comes from handing a language model
 a shell. Same question either way, before anything happens: whose side is it on?
 
-A [pi](https://pi.dev) extension, two small parts:
+A [pi](https://pi.dev) extension, three small parts:
 
 - `modes.ts`: permission modes on top of the `@gotgenes/pi-permission-system` engine:
   `manual`, `auto-edit`, `auto-run`. `pi --perm <mode>`, `/perm <mode>`, Shift+Tab to cycle.
+  `auto-edit` never passes an edit under a dot-directory of home (a dotfiles repo, Pi's own
+  files), even inside the project.
 - `veto.ts`: blocks what the engine's wildcards cannot describe (secret-looking variables,
   reverse shells, downloads piped into a shell). Blocks everything when the engine is missing.
+- `grants.ts`: `/allow-dir-r PATH`, `/allow-dir-rw PATH`, `/allow-scratch-r`,
+  `/allow-scratch-rw` (this working directory's scratch folder). The engine grants nothing an
+  extension asks for, and a command cannot run a tool, so the command asks the agent to call
+  `allow_dir`. That tool probes the directory with ordinary calls (`ls`, and for `rw` an `edit`
+  and a `write` of the directory itself, which fail once approved and write nothing). The engine
+  prompts as usual and suggests the directory; choose `s` or `b` to keep it for the session. The
+  tool reports what is allowed afterwards.
 
 The engine's rules are in `../../permissions/config.json`. Not a sandbox.
 

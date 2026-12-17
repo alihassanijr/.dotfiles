@@ -89,7 +89,7 @@ configure_pi() {
     # Extensions, one directory per feature, linked for automatic discovery.
     local extension
     for extension in paranoia-blues permission-focus memory scratch footer montifier prefix-history \
-                     model-discovery; do
+                     model-discovery session-branch; do
         link_directory "$src/extensions/$extension" "$agent/extensions/$extension"
     done
     # Rulebook of the permission engine (the package pinned in settings.json reads it here).
@@ -97,6 +97,7 @@ configure_pi() {
         ".pi/agent/extensions/pi-permission-system/config.json"
     # Pi's own skills, one directory per skill.
     link_directory "$src/skills/tmnt" "$agent/skills/tmnt"
+    link_directory "$src/skills/move-to-dotfiles" "$agent/skills/move-to-dotfiles"
 
     # Each repository supplies one GLOBAL layer. Never replace an existing memory tree.
     mkdir -p "$agent/memory"

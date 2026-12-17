@@ -18,21 +18,25 @@ const ZoneStart = "\x1b]133;A\x07";
 const ZoneEnd = "\x1b]133;B\x07\x1b]133;C\x07";
 const ZoneMarkers = /^(?:\x1b\]133;[A-D]\x07)+/;
 
-// A native file tool row: its header in the tool title color (a long path wraps), then a blank
-// spacer, then the preview. Undefined for a layout this doesn't recognize.
+// A tool row: its header in the tool title color (a long path wraps), then the body. The header
+// ends at `gap`: a blank spacer (the file tools) or the first output row, which a tool without
+// its own renderer prints right below the call. `body` is the first body row. Undefined for a
+// layout this doesn't recognize.
 export function rowLayout(source: readonly string[], theme: Theme):
-  { header: number; gap: number } | undefined {
+  { header: number; gap: number; body: number } | undefined {
   const title = theme.getFgAnsi("toolTitle");
+  const output = theme.getFgAnsi("toolOutput");
   const header = source.findIndex((row) => row.includes(title));
   if (header < 0) return undefined;
-  const gap = source.findIndex((row, index) =>
-    index > header && !stripTerminalSequences(row).trim());
-  return gap < 0 ? undefined : { header, gap };
+  const gap = source.findIndex((row, index) => index > header &&
+    (!stripTerminalSequences(row).trim() || row.includes(output)));
+  if (gap < 0) return undefined;
+  return { header, gap, body: stripTerminalSequences(source[gap]).trim() ? gap : gap + 1 };
 }
 
 function collapseHeader(source: readonly string[], theme: Theme): readonly string[] {
   const layout = rowLayout(source, theme);
-  return layout ? source.slice(0, layout.gap + 1) : source;
+  return layout ? source.slice(0, layout.body) : source;
 }
 
 // Pi starts every tool row with an empty spacer row. It stays outside the box, as the gap
@@ -52,21 +56,21 @@ function shade(rows: readonly string[], theme: Theme, failed: boolean,
   const layout = rowLayout(rows, theme);
   const last = rows.length - 1;
   const red = rejectedBackground(theme);
-  if (!layout || layout.gap >= last - 1) {
+  if (!layout || layout.body >= last) {
     return rows.map((row, index) => index < spacer ? row : paint(row, failed ? red : base));
   }
-  const { gap } = layout;
+  const { body } = layout;
   let end = last;
   if (failed) {
     const separator = rows.findLastIndex((row, index) =>
-      index > gap && index < last && !stripTerminalSequences(row).trim());
-    if (separator > gap) end = separator;
+      index >= body && index < last && !stripTerminalSequences(row).trim());
+    if (separator >= body) end = separator;
   }
   const output = failed ? red : code ? codeBackground(theme) : base;
   // A failed call's red covers the diff's line tints too.
   const keep = failed ? [] : diffTints(theme);
   return rows.map((row, index) => index < spacer ? row :
-    index > gap && index < end ? paint(row, output, keep) : paint(row, base));
+    index >= body && index < end ? paint(row, output, keep) : paint(row, base));
 }
 
 // Where a tool row's parts are: Pi's spacer, the header (its text goes into the box's top
@@ -79,7 +83,7 @@ function split(rows: readonly string[], theme: Theme):
   let title = "";
   if (layout) {
     title = rows.slice(layout.header, layout.gap).map(trimStyled).filter(Boolean).join(" ");
-    start = layout.gap + 1;
+    start = layout.body;
   } else {
     while (start < rows.length && !stripTerminalSequences(rows[start]).trim()) start++;
   }
@@ -100,7 +104,7 @@ function highlightEdit(rows: readonly string[], item: ToolExecutionComponent, th
   const diff = call?.preview?.diff;
   const layout = rowLayout(rows, theme);
   if (typeof diff !== "string" || !layout) return rows;
-  const start = layout.gap + 1;
+  const start = layout.body;
   let end = rows.findIndex((row, index) => index >= start && !stripTerminalSequences(row).trim());
   if (end < 0) end = rows.length;
   if (end <= start) return rows;

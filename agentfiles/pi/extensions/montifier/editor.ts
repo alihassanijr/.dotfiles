@@ -5,6 +5,10 @@ import { type TuiMouseEvent, type TuiMouseEventResult, visibleWidth } from "@ear
 const Gutter = "  ";
 const Side = Gutter.length + 1; // Two outer cells and one rail.
 
+// Heavy lines with square corners: many terminals draw box characters as shapes that ignore
+// bold, so a heavy line is the bold look. Unicode has no heavy rounded corners.
+const Heavy = (rule: string) => rule.replaceAll("─", "━");
+
 // One frame style for the composer, whatever the model or thinking level. Montifier sets it from
 // the theme; Pi's own border color is the fallback. Pi loads each extension separately, and
 // prefix-history builds the composer from its own copy of this module: keep the style in a
@@ -48,7 +52,7 @@ export class MontifierEditor extends CustomEditor {
     // The framed bottom rule spans the outer width; text and completion rows use only `inner`.
     // Completion rows follow the rule: align them with the editor, but leave them outside the box.
     const bottom = rows.indexOf(this.bottomRule, 1);
-    const rail = this.borderColor("│");
+    const rail = this.borderColor("┃");
     for (let index = 1; index < bottom; index++) {
       const row = rows[index]!;
       const gap = " ".repeat(Math.max(0, inner - visibleWidth(row)));
@@ -68,13 +72,13 @@ export class MontifierEditor extends CustomEditor {
   }
 
   protected override renderTopBorder(width: number, linesAbove: number): string {
-    const rule = super.renderTopBorder(width, linesAbove);
-    return this.framed ? Gutter + this.borderColor("╭") + rule + this.borderColor("╮") + Gutter : rule;
+    const rule = Heavy(super.renderTopBorder(width, linesAbove));
+    return this.framed ? Gutter + this.borderColor("┏") + rule + this.borderColor("┓") + Gutter : rule;
   }
 
   protected override renderBottomBorder(width: number, linesBelow: number): string {
-    const rule = super.renderBottomBorder(width, linesBelow);
-    this.bottomRule = this.framed ? Gutter + this.borderColor("╰") + rule + this.borderColor("╯") + Gutter : rule;
+    const rule = Heavy(super.renderBottomBorder(width, linesBelow));
+    this.bottomRule = this.framed ? Gutter + this.borderColor("┗") + rule + this.borderColor("┛") + Gutter : rule;
     return this.bottomRule;
   }
 }

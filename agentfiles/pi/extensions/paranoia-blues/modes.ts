@@ -7,7 +7,8 @@
 // the user, by the session's mode.
 //
 //   manual     every ask goes to the user.
-//   auto-edit  edit and write inside the project run; everything else goes to the user.
+//   auto-edit  edit and write inside the project run, except under a dot-directory of home
+//              (a dotfiles repo, Pi's own files); everything else goes to the user.
 //   auto-run   auto-edit, web lookups, selected MCP server tools, and plain catch-all shell units.
 //              A command a named rule asked about (`git *`, ...) still goes to the user.
 //
@@ -20,11 +21,11 @@
 // ask goes to the user.
 
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import {
   type ExtensionAPI, type ExtensionContext, getAgentDir,
 } from "@earendil-works/pi-coding-agent";
+import { expandHome } from "../../shared/paths.ts";
 import { isScratchFile } from "../../shared/scratch.ts";
 
 type Mode = "manual" | "auto-edit" | "auto-run";
@@ -98,12 +99,6 @@ function isMode(value: unknown): value is Mode {
   return typeof value === "string" && (Modes as readonly string[]).includes(value);
 }
 
-function expandHome(rawPath: string): string {
-  if (rawPath === "~") return os.homedir();
-  if (rawPath.startsWith("~/")) return path.join(os.homedir(), rawPath.slice(2));
-  return rawPath;
-}
-
 // Symlinks resolved through the deepest existing ancestor, so a link that leaves the project is
 // judged by where it points, also for a file that does not exist yet.
 function resolveTarget(cwd: string, rawPath: string): string {
@@ -134,9 +129,14 @@ function isProjectEdit(details: AskDetails, cwd: string): boolean {
   if (!rawPath) return false;
 
   const projectRoot = resolveTarget(cwd, ".");
+  const home = resolveTarget(cwd, "~");
   // A project at HOME or above would make every dotfile "inside": then nothing counts as inside.
-  if (isInside(resolveTarget(cwd, "~"), projectRoot)) return false;
-  return isInside(resolveTarget(cwd, rawPath), projectRoot);
+  if (isInside(home, projectRoot)) return false;
+  const target = resolveTarget(cwd, rawPath);
+  // An edit under a dot-directory of home always goes to the user, even inside the project.
+  const fromHome = path.relative(home, target);
+  if (isInside(target, home) && fromHome.split(path.sep)[0]?.startsWith(".")) return false;
+  return isInside(target, projectRoot);
 }
 
 // The engine still decides the path and external-directory gates. Only answer the separate

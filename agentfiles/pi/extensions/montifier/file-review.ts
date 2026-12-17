@@ -1,13 +1,13 @@
 // The permission engine still owns the question, choices, and every approval key.
 // Pin the active file preview above the dialog so batched tool calls cannot push it off-screen.
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
   type Component, type Container, CURSOR_MARKER, isKeyRelease, matchesKey, parseKey,
   stripTerminalSequences, type TUI, TuiAltScreen,
 } from "@earendil-works/pi-tui";
+import { expandHome } from "../../shared/paths.ts";
 import { ReviewWindow } from "../../shared/review-panel/navigation.ts";
 import { reviewRows } from "../../shared/review-panel/panel.ts";
 import { rowLayout } from "./blocks.ts";
@@ -41,11 +41,6 @@ interface ActiveReview {
   label: Label;
 }
 
-function expandHome(file: string): string {
-  if (file === "~") return os.homedir();
-  return file.startsWith("~/") ? path.join(os.homedir(), file.slice(2)) : file;
-}
-
 // `[edit]`, `[new file]` or `[overwrite]`, and the path: relative inside the working directory,
 // absolute elsewhere. Whether a write creates its file is checked when its prompt opens.
 function describe(source: ReviewSource, cwd: string): Label {
@@ -65,11 +60,11 @@ function renderReviewPanel(source: ReviewSource, theme: Theme, width: number, he
   // Inside the panel's side borders.
   const lines = source.render(Math.max(1, width - 2));
   const layout = rowLayout(lines, theme);
-  if (!layout || layout.gap >= lines.length - 1) return [];
+  if (!layout || layout.body >= lines.length) return [];
 
   // Keep Pi's computed preview, including its fuzzy-match context. The panel's top border
   // replaces Pi's header. Drop trailing blank padding, never a nonempty row.
-  const start = layout.gap + 1;
+  const start = layout.body;
   let end = lines.length;
   while (end > start && !stripTerminalSequences(lines[end - 1]).trim()) end--;
   if (start >= end) return [];

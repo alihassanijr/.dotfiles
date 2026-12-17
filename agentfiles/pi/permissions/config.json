@@ -7,7 +7,8 @@
   // catch-all first, exceptions after. No trailing commas.
   //
   // paranoia-blues answers the asks according to the session's mode (pi --perm, /perm):
-  // manual = all asks reach you; auto-edit = in-project edits pass; auto-run = also shell
+  // manual = all asks reach you; auto-edit = in-project edits pass, except under home's
+  // dot-directories (this repo, Pi's own files), which always ask; auto-run = also shell
   // commands that matched only the bash catch-all. A named "ask" below always reaches you.
   // Hold only the remaining asks while the user types; release them to the engine, not to the tool.
   "authorizerChain": ["paranoia-blues", "permission-focus"],
@@ -31,6 +32,16 @@
     "path": {
       "*": "allow",
 
+      // Devices, except the ones commands read and write all the time. Before the files below:
+      // within a map the last match wins, and a /dev/fd entry can alias any open file.
+      "/dev/*": "deny",
+      "/dev/null": "allow", "/dev/stdin": "allow", "/dev/stdout": "allow",
+      "/dev/stderr": "allow", "/dev/fd/*": "allow",
+
+      // The directories themselves too, e.g. `ls ~/.ssh`.
+      "*/.ssh": "deny", "*/.aws": "deny", "*/.gnupg": "deny", "*/.kube": "deny",
+      "*/.azure": "deny", "*/.docker": "deny", "*/gcloud": "deny", "*/.config/gh": "deny",
+      "*/.password-store": "deny",
       "*/.ssh/*": "deny", "*/.aws/*": "deny", "*/.gnupg/*": "deny", "*/.kube/*": "deny",
       "*/.azure/*": "deny", "*/.docker/*": "deny", "*/gcloud/*": "deny", "*/.config/gh/*": "deny",
       "*/.password-store/*": "deny",
@@ -43,21 +54,72 @@
       "*/.git-credentials": "deny", "*/.credentials.json": "deny", "*/.claude.json": "deny",
       "*/.vault-token": "deny", "*/.lesshst": "deny", "*/.viminfo": "deny",
       "*/.api_keys": "deny", "*/auth.json": "deny", "*/mcp-auth.json": "deny",
+      "*/shadow": "deny", "*/gshadow": "deny", "*/sudoers": "deny",
+      // A process's environment, e.g. /proc/self/environ.
+      "*/environ": "deny",
 
-      "*_history": "deny", "*.history": "deny",
+      "*_history": "deny", "*.history": "deny", "*histfile*": "deny", "*HISTFILE*": "deny",
 
-      "*.env": "deny", "*.env.*": "deny", "*.env.example": "allow",
+      "*.env": "deny", "*.env.*": "deny",
 
       "*.pem": "deny", "*.key": "deny", "*.p12": "deny", "*.pfx": "deny", "*.jks": "deny",
       "*.keystore": "deny", "*.der": "deny", "*.gpg": "deny", "*.pgp": "deny", "*.kdbx": "deny",
       "*.ovpn": "deny", "*.tfstate": "deny", "*.token": "deny"
     },
 
-    // Outside the project: ask. Memory files are readable.
-    "external_directory": { "*": "ask" },
+    // Outside the project: ask, by direction. Secret-sounding names are refused outside the
+    // project only, so a project file like secrets.py stays usable. Within each map the last
+    // match wins: keep the secret-sounding names last and identical in both maps.
     "external_directory_read": {
+      "*": "ask",
+      // Memory files are readable.
       "~/.pi/agent/memory/*": "allow",
-      "~/.pi/agent/memory-paths/*": "allow"
+      "~/.pi/agent/memory-paths/*": "allow",
+
+      "*credential*": "deny", "*Credential*": "deny", "*CREDENTIAL*": "deny",
+      "*secret*": "deny", "*Secret*": "deny", "*SECRET*": "deny",
+      "*password*": "deny", "*Password*": "deny", "*PASSWORD*": "deny",
+      "*passwd*": "deny", "*Passwd*": "deny", "*PASSWD*": "deny",
+      "*keyring*": "deny", "*Keyring*": "deny", "*KEYRING*": "deny",
+      "*wallet*": "deny", "*Wallet*": "deny", "*WALLET*": "deny",
+      "*api_key*": "deny", "*api-key*": "deny", "*apikey*": "deny", "*apiKey*": "deny",
+      "*ApiKey*": "deny", "*API_KEY*": "deny", "*API-KEY*": "deny", "*APIKEY*": "deny",
+      "*private_key*": "deny", "*private-key*": "deny", "*privatekey*": "deny",
+      "*privateKey*": "deny", "*PrivateKey*": "deny", "*PRIVATE_KEY*": "deny",
+      "*PRIVATE-KEY*": "deny", "*PRIVATEKEY*": "deny",
+      "*service_account*": "deny", "*service-account*": "deny", "*serviceaccount*": "deny",
+      "*serviceAccount*": "deny", "*ServiceAccount*": "deny", "*SERVICE_ACCOUNT*": "deny",
+      "*SERVICE-ACCOUNT*": "deny", "*SERVICEACCOUNT*": "deny"
+    },
+    "external_directory_write": {
+      "*": "ask",
+      // No writes to home's dot-directories (Pi's own files included), except dotfiles repos,
+      // memory and scratch, which ask as usual.
+      "~/.*": "deny",
+      "~/.dotfiles*": "ask",
+      "~/.pi/agent/memory/*": "ask", "~/.pi/agent/memory-projects/*": "ask",
+      "~/.pi/agent/memory-paths/*": "ask", "~/.pi/agent/scratch/*": "ask",
+
+      // System directories, after the exceptions above: a link out of one still lands here.
+      "/etc/*": "deny", "/usr/*": "deny", "/bin/*": "deny", "/sbin/*": "deny",
+      "/boot/*": "deny", "/lib/*": "deny", "/lib64/*": "deny", "/var/*": "deny",
+      "/proc/*": "deny", "/sys/*": "deny", "/root/*": "deny", "/run/*": "deny",
+      "/System/*": "deny", "/Library/*": "deny", "/private/*": "deny",
+
+      "*credential*": "deny", "*Credential*": "deny", "*CREDENTIAL*": "deny",
+      "*secret*": "deny", "*Secret*": "deny", "*SECRET*": "deny",
+      "*password*": "deny", "*Password*": "deny", "*PASSWORD*": "deny",
+      "*passwd*": "deny", "*Passwd*": "deny", "*PASSWD*": "deny",
+      "*keyring*": "deny", "*Keyring*": "deny", "*KEYRING*": "deny",
+      "*wallet*": "deny", "*Wallet*": "deny", "*WALLET*": "deny",
+      "*api_key*": "deny", "*api-key*": "deny", "*apikey*": "deny", "*apiKey*": "deny",
+      "*ApiKey*": "deny", "*API_KEY*": "deny", "*API-KEY*": "deny", "*APIKEY*": "deny",
+      "*private_key*": "deny", "*private-key*": "deny", "*privatekey*": "deny",
+      "*privateKey*": "deny", "*PrivateKey*": "deny", "*PRIVATE_KEY*": "deny",
+      "*PRIVATE-KEY*": "deny", "*PRIVATEKEY*": "deny",
+      "*service_account*": "deny", "*service-account*": "deny", "*serviceaccount*": "deny",
+      "*serviceAccount*": "deny", "*ServiceAccount*": "deny", "*SERVICE_ACCOUNT*": "deny",
+      "*SERVICE-ACCOUNT*": "deny", "*SERVICEACCOUNT*": "deny"
     },
 
     "bash": {
