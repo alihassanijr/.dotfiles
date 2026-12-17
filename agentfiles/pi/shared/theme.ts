@@ -35,13 +35,18 @@ function loadPalette(theme: Theme): Map<string, Color> {
   return palette;
 }
 
-/** Use vars["ext.<role>"] when supplied, otherwise the active theme's native token. */
-export function extensionColor(theme: Theme, role: string, fallback: keyof Theme["colors"]): Color {
+/** vars["ext.<role>"], or undefined when the active theme doesn't supply it. */
+export function themeColor(theme: Theme, role: string): Color | undefined {
   const colors = theme.colors;
   let palette = Palettes.get(colors);
   if (!palette) {
     palette = loadPalette(theme);
     Palettes.set(colors, palette);
   }
-  return palette.get(`ext.${role}`) ?? colors[fallback];
+  return palette.get(`ext.${role}`);
+}
+
+/** Use vars["ext.<role>"] when supplied, otherwise the active theme's native token. */
+export function extensionColor(theme: Theme, role: string, fallback: keyof Theme["colors"]): Color {
+  return themeColor(theme, role) ?? theme.colors[fallback];
 }

@@ -14,9 +14,14 @@ export class ReviewWindow {
     this.top = atEnd ? this.end : Math.min(this.top, this.end);
   }
 
+  // Move by a number of lines, back when negative.
+  move(lines: number): void {
+    if (!this.visible) return;
+    this.top = Math.max(0, Math.min(this.end, this.top + lines));
+  }
+
   // One page forward (1) or back (-1).
   page(direction: 1 | -1): void {
-    if (!this.visible) return;
-    this.top = Math.max(0, Math.min(this.end, this.top + direction * this.visible));
+    this.move(direction * this.visible);
   }
 }

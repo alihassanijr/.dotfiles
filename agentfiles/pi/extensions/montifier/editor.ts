@@ -5,9 +5,37 @@ import { type TuiMouseEvent, type TuiMouseEventResult, visibleWidth } from "@ear
 const Gutter = "  ";
 const Side = Gutter.length + 1; // Two outer cells and one rail.
 
+// One frame style for the composer, whatever the model or thinking level. Montifier sets it from
+// the theme; Pi's own border color is the fallback. Pi loads each extension separately, and
+// prefix-history builds the composer from its own copy of this module: keep the style in a
+// process-wide slot, not in a module variable.
+const FrameSlot = Symbol.for("montifier.composer-frame");
+type FrameStyle = ((text: string) => string) | undefined;
+
+function frameStyle(): FrameStyle {
+  return (globalThis as Record<symbol, FrameStyle>)[FrameSlot];
+}
+
+export function setComposerFrame(style: FrameStyle): void {
+  (globalThis as Record<symbol, FrameStyle>)[FrameSlot] = style;
+}
+
 export class MontifierEditor extends CustomEditor {
   private framed = false;
   private bottomRule = "";
+
+  constructor(...args: ConstructorParameters<typeof CustomEditor>) {
+    super(...args);
+    // Pi assigns borderColor on every thinking-level or bash-mode change. Keep its latest value
+    // only for when Montifier sets no frame style.
+    let assigned = this.borderColor;
+    Object.defineProperty(this, "borderColor", {
+      configurable: true,
+      enumerable: true,
+      get: () => frameStyle() ?? assigned,
+      set: (value: (text: string) => string) => { assigned = value; },
+    });
+  }
 
   protected editorWidth(width: number): number { return width < 12 ? width : width - 2 * Side; }
 

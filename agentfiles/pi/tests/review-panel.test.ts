@@ -14,6 +14,10 @@ test("inline file panels recompute half height, page and clamp after reflow", ()
   assert.equal(view.top, 17);
   view.page(-1);
   assert.equal(view.top, 10);
+  view.move(1);
+  assert.equal(view.top, 11);
+  view.move(-20);
+  assert.equal(view.top, 0);
   for (let step = 0; step < 20; step++) view.page(1);
   assert.equal(view.top + view.visible, 100);
   view.resize(45, 21, 200, 3); // A narrower pane wraps the same diff to more rows.

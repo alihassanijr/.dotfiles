@@ -1,4 +1,4 @@
-.PHONY=install check test-claude-hooks test-pi
+.PHONY: install check test-claude-hooks test-pi
 
 WORKERS ?=
 BUILD_ONLY ?= 0

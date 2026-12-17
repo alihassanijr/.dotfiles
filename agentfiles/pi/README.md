@@ -97,9 +97,62 @@ On normal shutdown it resets the background to the terminal default with OSC 111
 CLI is needed. If a forced kill prevents cleanup, `printf '\033]111\007'` in that pane resets it.
 
 Extension-specific colors live under `vars` in `themes/monty.json`, not Pi's closed `colors`
-map. For example, `extensionColor(theme, "review.accent", "warning")` from `shared/theme.ts`
-reads `ext.review.accent` (a color or variable reference) and falls back to Pi's `warning`.
+map, named `ext.<extension>.<role>`. For example, `extensionColor(theme,
+"montifier.review.frame", "warning")` from `shared/theme.ts` reads `ext.montifier.review.frame`
+(a color or variable reference) and falls back to Pi's `warning`.
 Use `/reload` to apply changes, including the terminal canvas.
+
+The composer frame is one color (`ext.montifier.composer.border`), bold, whatever the model or
+thinking level. The header plate sits on the terminal's own background, so it follows the canvas.
+
+In fullscreen mode every message sits in the same rounded box as a tool call, on the canvas:
+the user's in `ext.montifier.user.border`, each thinking run titled Thinking in
+`ext.montifier.thinking.border`, each answer in `ext.montifier.assistant.border`. Pi's own
+message backgrounds are dropped; code blocks keep the code background. Thinking text drops its
+italics: under tmux, italics can show as a highlight behind the text. Regular mode keeps the
+slim rail for the user's messages. A box with nothing inside shows its title inside instead.
+
+### Tool calls and the review panel
+
+Every tool call in the transcript sits in one kind of box, on the canvas like the messages:
+rounded corners, side borders, the tool's header (`edit path`, `$ command`) set into the top
+border, and a blank row between calls. The border is `ext.montifier.tool.border`. A failed call
+gets `ext.montifier.tool.failedBorder` and its output on a faint red
+(`ext.montifier.code.rejectedBg`); the reason after its last blank row stays on the canvas. File
+previews sit on the code background (`ext.montifier.code.bg`); a painted row lends its
+background to the border cells beside it, so no canvas shows between border and code. Clicks
+inside a box reach the rows they show.
+
+Pi previews a write as the new file content, highlighted by file type. Pi 1.10 draws an edit's
+diff without syntax colors; Montifier redraws the same diff lines, in the panel and the
+transcript, with Pi's own `highlightCode` for the file's language, and marks added and removed
+lines with a faint line background (`ext.montifier.diff.addedBg`,
+`ext.montifier.diff.removedBg`). Pi's inverted word-level changes are not kept.
+
+The review panel (`shared/review-panel/`) shows a pending edit or write in the same box, pinned
+above the permission question: `[edit]`, `[new file]` or `[overwrite]` and the path (relative
+inside the working directory, absolute elsewhere) in the top border, the lines shown in the
+bottom one. Whether a write creates its file is checked when the prompt opens. The frame is
+faint when every line is shown, bright and bold while part of the preview is out of view: orange
+for changes, green for new files. The transcript row under review keeps only its header, in the
+panel's color. The panel uses at most half the pane height and always shows the whole preview:
+it expands the row Pi would shorten (long writes) and hands it back at Pi's `Ctrl+O` setting.
+
+Panel keys: `j`/`k` scroll a line, `Ctrl+F`/`Ctrl+B` a page, `gg`/`G` to either end; the
+dialog's choices keep the arrow keys. `zM` minimizes the panel to its borders, `zR` restores it.
+While minimized, the row under review shows its full preview in the transcript, `j`/`k` and
+`gg`/`G` scroll the transcript, and `Ctrl+F`/`Ctrl+B` page it. Approval keys still go to the
+engine; while its `(r)` reason box is open, the panel leaves every key to it. `keybindings.json`
+binds `Ctrl+F`/`Ctrl+B` to Pi's transcript paging everywhere, replacing their editor cursor
+moves.
+
+### Vim mode
+
+`Ctrl+P` (`vimModeKey` in `extensions/montifier/config.json`) replaces the composer with a
+`VIM MODE` pill and switches the canvas to `ext.montifier.vim.canvas`. `j`/`k` scroll the
+conversation a line, `Ctrl+F`/`Ctrl+B` a page, `gg`/`G` to either end; `i`, `Esc` or the same
+key return to the prompt. Scrolling needs fullscreen mode. Only a theme that defines
+`ext.montifier.vim.canvas` changes the canvas.
 
 Regular mode writes resumed history into terminal scrollback. For a long session, try
 `pi --tui-mode fullscreen --resume`: Pi's own scroll view follows the end instead of printing
@@ -169,17 +222,6 @@ the cost of one prompt-cache miss per change.
 session as a `<name>_skill` section (TMNT by default). Each entry names the standalone messages
 that turn the skill off or back on for the session branch; `/<name>` and `/skill:<name>` also
 turn it on.
-
-`shared/review-panel/` also frames Montifier's pending file edits and writes, pinned above the
-permission question. `Ctrl+F`/`Ctrl+B` scroll its body; `zM` minimizes it to its title and
-path, `zR` restores it. While minimized, the pending row shows its full diff in the transcript
-and `Ctrl+F`/`Ctrl+B` scroll the transcript instead (`keybindings.json` binds them to Pi's
-transcript paging everywhere, replacing their editor cursor moves). Approval keys still go to
-the engine. While the engine's `(r)` reason box is open, the panel leaves every key to it.
-The panel uses at most half the pane height. Its frame is a faint orange when every row is
-shown, and bright, bold orange while part of the preview is out of view; its bottom line counts
-the lines shown. Completed file rows
-retain Pi's native history.
 
 GLOBAL layers are peers. The extension reads each direct child's `MEMORY.md` under
 `~/.pi/agent/memory/`, in name order. This repo links its entire `memory/` as the `dotfiles`

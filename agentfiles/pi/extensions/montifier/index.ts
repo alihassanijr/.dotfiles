@@ -1,9 +1,11 @@
 // Montifier's TUI identity: Monticello's dome, pediment and columned portico in plain ASCII.
 import { VERSION, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
-import { colorToHex, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { colorToHex, truncateToWidth } from "@earendil-works/pi-tui";
 import { extensionColor } from "../../shared/theme.ts";
+import { setComposerFrame } from "./editor.ts";
 import { attachFileReview } from "./file-review.ts";
 import { styleTranscript } from "./prompts.ts";
+import { registerVimMode } from "./vim.ts";
 
 const Monticello = [
   "               _i_",
@@ -15,19 +17,19 @@ const Monticello = [
   "            /_______\\",
 ];
 
+// On the terminal's own background, so the plate follows the canvas, Vim mode's included.
 function drawHeader(width: number, theme: Theme): string[] {
   if (width < 55) return [truncateToWidth("  " + theme.bold(theme.fg("accent", "/^\\  Montifier")), width)];
-  const bg = extensionColor(theme, "montifier.canvas", "toolPendingBg");
   return Monticello.map((line, index) => {
     const art = theme.fg(index < 3 ? "mdHeading" : "border", line.padEnd(35));
     const label = index === 3 ? theme.bold(theme.fg("text", "Montifier")) :
       index === 4 ? theme.fg("accent", `v${VERSION}`) : "";
-    const plate = art + label;
-    return "  " + theme.style(plate + " ".repeat(Math.max(0, 51 - visibleWidth(plate))), { bg });
+    return "  " + art + label;
   });
 }
 
 export default function montifier(pi: ExtensionAPI): void {
+  registerVimMode(pi);
   let restoreCanvas: (() => void) | undefined;
   pi.on("session_shutdown", () => restoreCanvas?.());
   pi.on("session_start", (_event, ctx) => {
@@ -37,6 +39,10 @@ export default function montifier(pi: ExtensionAPI): void {
       let detach: (() => void) | undefined;
       const reviews = attachFileReview(pi, ctx, tui);
       const terminal = tui.terminal;
+      // The composer frame in one color and bold, whatever the model or thinking level.
+      setComposerFrame((text) => theme.style(text, {
+        fg: extensionColor(theme, "montifier.composer.border", "text"), bold: true,
+      }));
       // Pi sets the title after session_start and again on rename. Keep its session/cwd suffix.
       const setTitle = terminal.setTitle;
       const montifierTitle = (title: string) =>
@@ -60,6 +66,7 @@ export default function montifier(pi: ExtensionAPI): void {
         invalidate() {},
         dispose() {
           disposed = true;
+          setComposerFrame(undefined);
           if (terminal.setTitle === montifierTitle) terminal.setTitle = setTitle;
           reset();
           reviews.dispose();
