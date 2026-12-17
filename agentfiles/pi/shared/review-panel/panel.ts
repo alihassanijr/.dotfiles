@@ -1,7 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import {
-  backgroundAnsi, sliceByColumn, truncateToWidth, visibleWidth, wrapTextWithAnsi,
-} from "@earendil-works/pi-tui";
+import { backgroundAnsi, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { extensionColor } from "../theme.ts";
 import type { ReviewWindow } from "./navigation.ts";
 
@@ -27,59 +25,59 @@ export function paint(line: string, bg: string): string {
 }
 
 // Paths may contain terminal controls even when the proposed Markdown does not.
-export function plain(text: string): string {
+function plain(text: string): string {
   return text.replace(/\r\n/g, "\n").replace(/\t/g, "    ")
     .replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, "�");
-}
-
-export function wrapReview(text: string, width: number): string[] {
-  return text.split("\n").flatMap((line) => line ? wrapTextWithAnsi(line, width) : [""]);
 }
 
 interface Panel {
   title: string;
   target: string;
-  locations?: readonly { label: string; path: string }[];
   body: readonly string[];
   hint: string;
-  controls?: string[];
+  // Shown on the position rule even when the body fits, unlike `hint`.
+  note?: string;
+  // Keep the title, target and rule only; the scroll position survives for the restore.
+  minimized?: boolean;
 }
 
 // A full-width inline band. Callers supply wrapped rows, not a single clipped text blob.
 // Measure on every render: a pane can change height without changing width.
 export function reviewRows(theme: Theme, view: ReviewWindow, width: number, height: number,
-  { title, target, locations = [], body, hint, controls = [] }: Panel): string[] {
-  const fixed = 3 + controls.length;
-  // Collapse optional path rows before sacrificing the controls or the last body row.
-  const paths = locations.slice(0, Math.max(0, Math.floor(height / 2) - fixed - 1));
-  view.resize(width, height, body.length, fixed + paths.length);
-  if (!view.visible) return [];
+  { title, target, body, hint, note, minimized = false }: Panel): string[] {
+  // Title, target and position rule.
+  const fixed = 3;
+  if (!minimized) {
+    view.resize(width, height, body.length, fixed);
+    if (!view.visible) return [];
+  }
   const bg = backgroundAnsi(extensionColor(theme, "review.bg", "customMessageBg"), theme.getColorMode());
-  const accent = extensionColor(theme, "review.accent", "warning");
+  // A faint frame when every row is shown; a bright, bold one while part of the body is out of
+  // view, scrolled or minimized.
+  const hidden = minimized || view.scrollable;
+  const accent = hidden ? extensionColor(theme, "review.more", "warning") :
+    extensionColor(theme, "review.accent", "warning");
   const bandBg = extensionColor(theme, "review.bandBg", "customMessageBg");
   const ink = extensionColor(theme, "review.text", "text");
-  const tint = (text: string) => theme.style(text, { fg: accent });
+  const tint = (text: string) => theme.style(text, { fg: accent, bold: hidden });
   const fill = (text: string, pad = " ") => {
     const line = truncateToWidth(text, width);
     return line + pad.repeat(Math.max(0, width - visibleWidth(line)));
   };
   const band = (text: string) => theme.style(fill(text), { bg: bandBg });
-  const location = ({ label, path }: { label: string; path: string }) => {
-    const prefix = `  ${label}: `;
-    const value = plain(path).replaceAll("\n", " ");
-    const cells = visibleWidth(value);
-    const tail = width - visibleWidth(prefix) - 1;
-    const shown = cells > tail + 1 ? "…" + sliceByColumn(value, cells - tail, tail, true) : value;
-    return band(tint(prefix) + theme.style(shown, { fg: ink }));
-  };
-  const end = view.top + view.visible;
-  const count = `${view.top + 1}–${end}/${body.length}`;
-  return [
+  const heading = [
     tint(fill(`━━ ${theme.bold(title)} `, "━")),
-    band(tint("▎ ") + theme.style(target, { fg: ink })),
-    ...paths.map(location),
+    band(tint("▎ ") + theme.style(plain(target).replaceAll("\n", " "), { fg: ink })),
+  ];
+  const noted = note ? ` · ${note}` : "";
+  if (minimized) return [...heading, tint(fill(`── ${body.length} rows hidden${noted} `, "─"))];
+
+  const end = view.top + view.visible;
+  const position = view.scrollable ? `rows ${view.top + 1}–${end} of ${body.length} · ${hint}` :
+    `all ${body.length} rows`;
+  return [
+    ...heading,
     ...body.slice(view.top, end).map((line) => paint(fill(line), bg)),
-    tint(fill(`── ${count} ${view.scrollable ? `· ${hint} ` : ""}`, "─")),
-    ...controls.map(band),
+    tint(fill(`── ${position}${noted} `, "─")),
   ];
 }

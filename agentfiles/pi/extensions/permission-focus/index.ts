@@ -1,7 +1,6 @@
 // Let the user finish typing before the permission engine presents its normal dialogs.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, matchesKey } from "@earendil-works/pi-tui";
-import type { FocusRequest as MemoryFocus } from "../memory/approval.ts";
 import { FocusQueue, type FocusRequest, type FocusVerdict } from "./queue.ts";
 
 const Name = "permission-focus";
@@ -31,11 +30,6 @@ export default function permissionFocus(pi: ExtensionAPI): void {
   pi.events.on("permissions:decision", (data) => {
     const id = (data as { requestId?: string } | null)?.requestId;
     if (id) session?.queue.finish(id);
-  });
-  // One preview covers the whole save. The normal tool_execution_end retires this request.
-  pi.events.on("memory:focus", (data) => {
-    const request = data as MemoryFocus;
-    if (session && request.sessionId === session.id) request.ready = session.wait(request);
   });
   pi.on("message_end", ({ message }) => {
     if (message.role !== "assistant") return;
@@ -102,11 +96,6 @@ function startSession(ctx: ExtensionContext) {
   return {
     id,
     queue,
-    async wait({ toolCallId, signal }: MemoryFocus) {
-      const request = { requestId: `memory:${toolCallId}`, toolCallId };
-      const verdict = await queue.enter(request, ctx.ui.getEditorText() !== "", signal);
-      return verdict.kind === "defer";
-    },
     attach() {
       if (detach) return;
       const services = (globalThis as Record<symbol, unknown>)[Services];

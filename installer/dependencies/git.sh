@@ -16,10 +16,10 @@ install_git() {
   local PACKAGEDIRNAME="git-$GIT_VERSION"
   
   cd $THISDIR
-  local TMPDIR
-  TMPDIR=$(build_tmpdir git) || return 1
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir git) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -32,9 +32,9 @@ install_git() {
   if [ $? -ne 0 ]; then
     echo "git build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }

@@ -14,10 +14,10 @@ install_gnu_sed() {
   local PACKAGEDIRNAME="sed-$SED_VERSION"
   
   cd $THISDIR
-  local TMPDIR
-  TMPDIR=$(build_tmpdir gnu_sed) || return 1
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir gnu_sed) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
     tar -xf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -30,10 +30,10 @@ install_gnu_sed() {
   if [ $? -ne 0 ]; then
     echo "gnu sed build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }

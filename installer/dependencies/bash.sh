@@ -16,11 +16,11 @@ build_bash() {
   local PACKAGEDIRNAME="bash-$BASH_VERSION"
   
   cd $THISDIR
-  local TMPDIR
-  TMPDIR=$(build_tmpdir bash) || return 1
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir bash) || return 1
   
   # NOTE: in some os-es, bash builder ignores curses lib paths in LD_LIBRARY_PATH
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
     tar -xzf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -36,11 +36,11 @@ build_bash() {
   if [ $? -ne 0 ]; then
     echo "bash build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 install_bash() {

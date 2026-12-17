@@ -79,7 +79,7 @@ files there, and updates the paths in the results. It does not change `TMPDIR` o
 On the first external-directory prompt for this session's scratch folder, choose `b` to allow
 both reads and writes for the session. Check that the prompt names the session hash, not the
 workdir parent. Paranoia Blues handles the separate blanket `edit`/`write` question for scratch files,
-even in manual mode. Explicit restrictions, shell permissions and memory approvals are unchanged.
+even in manual mode. Explicit restrictions and shell permissions are unchanged.
 
 ## Montifier appearance
 
@@ -145,40 +145,41 @@ In the TUI, `/project <names>` and an explicit `--project` at startup offer to c
 `memory/` directories and `MEMORY.md` indexes. Declining still selects the projects. Existing
 indexes are never overwritten. Restoring a saved selection and compacting do not create files.
 
-`save_memory` takes an explicit scope and a kebab-case slug, not a file path. PROJECT accepts
-an active project name (optional when only one is selected); GLOBAL requires a layer name.
-Read precedence never chooses a write target. A failed PROJECT save never falls back to PATH.
-The installed `save_memory` tool owns a single review for its note and index. It checks the
-permission engine for file, path and external-directory denials, then performs its own scoped I/O.
-Missing policy or a denied operation blocks the save. Ordinary file tools get no new rights.
+`/project-add <names>` appends projects and `/project-drop <names>` removes them, for this
+session only. `/project-pin <names>` pins projects to the working directory and loads them now;
+new sessions there start with the pins (`pinned-projects.json` in Pi's session directory, keyed
+by working directory; unsaved sessions can't pin). Pinned names are bold in the footer's `▤ mem:` block. `/project-pin` alone lists the
+pins; `/project-unpin <names>` removes them, and running sessions keep their list. `--project`
+and a resumed session's own selection win over pins. The project commands tab-complete names
+from `~/.pi/agent/memory-projects/`.
 
-| Scope | Manual | Auto-edit | Auto-run |
-|-------|--------|-----------|----------|
-| PATH | Ask | Ask | Automatic |
-| PROJECT | Ask | Ask | Ask |
-| GLOBAL or any ALWAYS READ entry | Always ask | Always ask | Always ask |
+Memory is written with the ordinary `write` and `edit` tools, so every note and index change
+goes through the permission engine like any other file: its rules, its prompt with Montifier's
+review panel, and its session grants. Memory files sit outside the project, so they ask even in
+auto-edit. The memory instructions still tell the agent to stop and ask in chat before changing
+GLOBAL memory or any ALWAYS READ entry; that part is an instruction, not enforcement.
 
-**Ask** offers No (default), Yes, or Allow for this session for just that directory or project.
-**Always ask** never offers or uses a grant. Specific path asks also require fresh confirmation.
-Memory grants survive compaction, not `/reload`, session replacement or restart. Typing delays the
-review for up to five idle seconds; `\r` releases it early. Neither action approves a save.
+After a successful `write` or `edit` under a loaded memory directory, the extension reloads all
+loaded memory. `/refresh-memory` does the same on demand, for edits made elsewhere (another
+session, an editor, `sed`). Either way the model sees one current copy: the extension rewrites
+the leading system message on each request and drops the patches Pi would otherwise append, at
+the cost of one prompt-cache miss per change.
 
-The inline memory review temporarily replaces the editor. Paths stay in the header. Press `i`
-to switch between the note and index entry, `Tab` to toggle a diff and the proposed text.
-The saved receipt is one line; `Ctrl+O` shows both paths.
-Scroll with `j`/`k` or arrows, `Ctrl+D`/`Ctrl+U` (half
-page), `Ctrl+F`/`Ctrl+B` (full page), or `gg`/`G` (top/bottom). Left/right selects, Enter
-confirms, Escape denies. Resizing resets the choice to No. Enlarge a pane too small to approve.
+`extensions/memory/config.json` lists skills whose full `SKILL.md` text joins the prompt every
+session as a `<name>_skill` section (TMNT by default). Each entry names the standalone messages
+that turn the skill off or back on for the session branch; `/<name>` and `/skill:<name>` also
+turn it on.
 
-`shared/review-panel/` also frames Montifier's pending file edits and writes. The body scrolls
-with `PageUp`/`PageDown` during a permission question; approval keys still go to the engine.
-Both previews use at most half the pane height. Completed file rows retain Pi's native history.
-
-Read the existing note before updating it with `replace: true`. The tool preserves its section;
-new entries default to `# Context-dependent` unless `alwaysRead: true`. It reports success with
-both paths only after checking the note and its index entry. The two writes are not atomic: if
-the index step fails, the note can remain on disk. After addressing the error, repeating the same
-save can repair the index without rewriting the note.
+`shared/review-panel/` also frames Montifier's pending file edits and writes, pinned above the
+permission question. `Ctrl+F`/`Ctrl+B` scroll its body; `zM` minimizes it to its title and
+path, `zR` restores it. While minimized, the pending row shows its full diff in the transcript
+and `Ctrl+F`/`Ctrl+B` scroll the transcript instead (`keybindings.json` binds them to Pi's
+transcript paging everywhere, replacing their editor cursor moves). Approval keys still go to
+the engine. While the engine's `(r)` reason box is open, the panel leaves every key to it.
+The panel uses at most half the pane height. Its frame is a faint orange when every row is
+shown, and bright, bold orange while part of the preview is out of view; its bottom line counts
+the rows shown. Completed file rows
+retain Pi's native history.
 
 GLOBAL layers are peers. The extension reads each direct child's `MEMORY.md` under
 `~/.pi/agent/memory/`, in name order. This repo links its entire `memory/` as the `dotfiles`
@@ -189,10 +190,8 @@ PROJECT directories live separately under `~/.pi/agent/memory-projects/`. This i
 that directory and all named projects untouched. Reconcile name conflicts manually; never move
 an unreviewed local history into a public repo.
 
-`save_memory` accepts a local project or one direct absolute link to an existing canonical
-`memory-projects/<same-name>/` outside the agent directory. Review and session approval use the
-resolved destination. The writer checks permissions for both paths and rejects a target change
-during review. The notes directory, index and note files must not be links. PATH stays local.
+A PROJECT directory can be local or one direct link to a `memory-projects/<same-name>/`
+directory elsewhere, for example in a tracked repo. PATH stays local.
 
 ## Web search and fetch
 
@@ -207,7 +206,8 @@ internet. Every call passes the permission rulebook.
    columns. The footer shows a `MANUAL` block without a shortcut hint or memory badge. Shift+Tab cycles
    `MANUAL` (green), `AUTO-EDIT` (purple), and `AUTO-RUN` (red) with the `monty` theme.
    The footer arrows point toward the center. Selected projects appear as `▤ mem:` on the left;
-   the directory and Git branch have separate adjacent blocks on the right. Long paths shorten
+   the directory and Git branch have separate adjacent blocks on the right. A session named
+   with `/name` appears in the middle, and is the first thing dropped when space runs out. Long paths shorten
    from the left, then disappear if too little room remains. The context meter turns amber at
    70% and red at 90%; it drops before its percentage and window limit. Permission status takes
    priority if neither fits.

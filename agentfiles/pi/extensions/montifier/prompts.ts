@@ -2,7 +2,7 @@
 // never prototypes.
 import { UserMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import {
-  Container, Spacer, stripTerminalSequences, type Component, type TUI,
+  Container, Editor, Spacer, stripTerminalSequences, type Component, type TUI,
 } from "@earendil-works/pi-tui";
 import { blockRenderer } from "./blocks.ts";
 import type { FileReview } from "./file-review.ts";
@@ -71,8 +71,13 @@ export function styleTranscript(tui: TUI, header: Component, theme: Theme,
   const tight = (width: number) => widgets.children.length === 1 && widgets.children[0] instanceof Spacer
     ? [] : render.call(widgets, width);
   if (tui.mode === "regular") widgets.render = tight;
+  // The permission dialog mounts in the composer's slot. Unknown layouts keep every review key.
+  const composer = tui.children.find((node) => node instanceof Container &&
+    node.children.some((child) => child instanceof Editor));
+  const unwatch = composer instanceof Container ? reviews.watchComposer(composer) : undefined;
   tui.requestRender();
   return () => {
+    unwatch?.();
     if (widgets.render === tight) widgets.render = render;
     if (chat.addChild === append) chat.addChild = add;
     for (const item of chat.children) {

@@ -1,5 +1,6 @@
 // Memory extension for pi: notes from earlier sessions, put into the system prompt as the
-// `user_memory` section. Refresh it and the companion `tmnt_skill` section after compaction.
+// `user_memory` section, plus the full text of the skills config.json auto-loads. Every refresh
+// replaces the copy the model sees instead of appending another one.
 // No npm dependencies beyond Pi's own modules.
 //
 // Scopes
@@ -11,6 +12,8 @@
 // Only GLOBAL uses layers. PROJECT roots can be linked individually or local. PATH stays local.
 // Projects are selected by name, not by cwd. `/project base feature` loads both in order;
 // feature wins on conflicts between the two. Clones on the same machine share their memory.
+// `/project-pin` stores names per working directory, in Pi's session directory; new sessions
+// there start with them.
 //
 // Index format (MEMORY.md): lines above the first heading are ignored (they hold another
 // agent's scope rules), then `# Heading` sections of `- [Title](relative/path.md) hook` lines.
@@ -18,23 +21,18 @@
 // their path and read on demand.
 
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
-import { contentText, StringEnum } from "@earendil-works/pi-ai";
-import { Container, Text, TruncatedText } from "@earendil-works/pi-tui";
-import { Type } from "typebox";
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import {
   type ExtensionAPI,
   type ExtensionContext,
   getAgentDir,
-  withFileMutationQueue,
 } from "@earendil-works/pi-coding-agent";
-import { plain } from "../../shared/review-panel/panel.ts";
-import { extensionColor } from "../../shared/theme.ts";
-import { type FocusRequest, MemoryApprovals, type PolicyRequest } from "./approval.ts";
-import { showPreview } from "./preview.ts";
-import { EmptyIndex, EntryLine, HeadingLine, saveMemory } from "./save.ts";
-import { IndexName, localRoot, pathName, ProjectName } from "./storage.ts";
-import { branchUsesTmnt, readTmnt, tmntRequest } from "./tmnt.ts";
+import { type AutoSkill, branchUses, readAutoSkills, readSkill, skillRequest } from "./skills.ts";
+import {
+  EmptyIndex, EntryLine, HeadingLine, IndexName, localRoot, pathName, ProjectName,
+} from "./storage.ts";
 
 interface Budget {
   remaining: number;
@@ -43,6 +41,8 @@ interface Budget {
 const SectionName = "user_memory";
 const FlagName = "project";
 const EntryType = "memory-project";
+// In Pi's session directory: per working directory, the projects new sessions there start with.
+const PinsName = "pinned-projects.json";
 // Bytes of ALWAYS READ files inlined per session. Entries past it stay listed with their path.
 const InlineBudgetBytes = 48 * 1024;
 
@@ -185,26 +185,28 @@ function rulesText(projectRoot: string, pathDir: string, projects: string[]): st
     "  that it still exists before relying on it.",
     "",
     "Writing",
-    "- Use save_memory for notes and updates. Its preview owns approval; don't ask again in chat.",
-    "  GLOBAL and ALWAYS READ require a fresh yes. Ordinary PROJECT and PATH saves may use a",
-    "  session grant for that target. Only ordinary PATH can auto-save in auto-run.",
-    "  Never bypass a refusal with other tools. Ask explicitly before deleting any memory.",
-    "- Report success only with the verified scope, note and index paths returned by save_memory.",
-    "  If it fails, report the error and any partial save. Never silently retry at another scope.",
+    "- Save notes and index entries with the ordinary write and edit tools. The permission engine",
+    "  reviews each file like any other change. Memory reloads after a successful write or edit.",
+    "- Before any GLOBAL or ALWAYS READ change, stop and ask the user in chat, every time.",
+    "  Ask explicitly before deleting any memory. Never get around a refusal with other tools.",
+    "- After saving, report the scope and the note and index paths you changed. If a write fails,",
+    "  report the error and any partial save. Never silently retry at another scope.",
+    `- GLOBAL root: ${path.join(getAgentDir(), "memory")}/<layer>/ (named in its heading below).`,
     "- Use the requested scope. Never substitute PATH if PROJECT is missing, denied or unclear.",
     "  For PROJECT use the named project or the sole active one. Otherwise ask which project;",
     "  read precedence does not choose the write target. A project selection is not consent.",
     `- PROJECT root: ${projectRoot}/<name>/ (one project, not the list).`,
     `- PATH root: ${pathDir}/. Only default to PATH and offer promotion if no scope was given.`,
     `- Under the chosen root, save one fact in memory/<kebab-name>.md and index it in ${IndexName}.`,
-    "  Use the existing slug for updates; read the old note first and set replace: true.",
+    "  For an update, read the old note first and keep its file name and index entry.",
     `- ${IndexName} needs a heading first ("# ALWAYS READ" or "# Context-dependent"); lines above`,
     "  the first heading are ignored. Entry line: `- [Title](memory/<file>.md) one-line hook`.",
+    "  Never move an entry into ALWAYS READ unless the user asked for that.",
     "- File: frontmatter with name, description and metadata.type (user | feedback | project |",
     "  reference), then the fact. For feedback and project add **Why:** and **How to apply:**.",
     "- Save only what changes behaviour in a later session and holds across sessions. Not task",
     "  status, not what the repo already records. Update instead of duplicating; when a memory",
-    "  turns out wrong, say so and use the same approval rules to correct it.",
+    "  turns out wrong, say so and correct it the same way.",
   ].join("\n");
 }
 
@@ -248,8 +250,108 @@ function parseProjects(text: string): string[] | undefined {
   return new Set(names).size === names.length ? names : undefined;
 }
 
-// The `--project` flag wins; otherwise the last `/project` choice saved in this session.
-function startProjects(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
+// Pi's session directory: one per working directory by default, but a custom `sessionDir` is a
+// single folder for all of them, so the file maps each directory to its names. An unsaved
+// session has none.
+function pinsFile(ctx: ExtensionContext): string | undefined {
+  const dir = ctx.sessionManager.getSessionDir();
+  return dir ? path.join(dir, PinsName) : undefined;
+}
+
+// A missing file holds no pins. Unreadable or malformed throws, so a write never drops the
+// pins of other directories.
+function readPinMap(file: string): Record<string, unknown> {
+  let text: string;
+  try {
+    text = fs.readFileSync(file, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
+  const map = JSON.parse(text) as unknown;
+  if (!map || typeof map !== "object" || Array.isArray(map)) {
+    throw new Error(`${file}: expected an object of directory to project names`);
+  }
+  return map as Record<string, unknown>;
+}
+
+function readPins(ctx: ExtensionContext): string[] {
+  const file = pinsFile(ctx);
+  if (!file) return [];
+  try {
+    const names = readPinMap(file)[ctx.cwd];
+    if (!Array.isArray(names)) return [];
+    return [...new Set(names.filter((name): name is string =>
+      typeof name === "string" && ProjectName.test(name)))];
+  } catch (error) {
+    if (ctx.hasUI) ctx.ui.notify(`memory: ignoring pins: ${String(error)}`, "warning");
+    return [];
+  }
+}
+
+function writePins(ctx: ExtensionContext, names: string[]): void {
+  const file = pinsFile(ctx);
+  if (!file) throw new Error("this session is not saved, so it has no session directory");
+  const map = readPinMap(file);
+  if (names.length) map[ctx.cwd] = names;
+  else delete map[ctx.cwd];
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, `${JSON.stringify(map, null, 2)}\n`, { mode: 0o600 });
+}
+
+// Complete the last word with a project directory name not already typed.
+function completeProjects(prefix: string): AutocompleteItem[] | null {
+  const words = prefix.trimStart().split(/\s+/);
+  const partial = words.pop() ?? "";
+  const lead = words.length ? `${words.join(" ")} ` : "";
+  const items = listDirs(projectMemoryRoot())
+    .filter((name) => name.startsWith(partial) && !words.includes(name))
+    .map((name) => ({ value: `${lead}${name}`, label: name }));
+  return items.length ? items : null;
+}
+
+function expandHome(file: string): string {
+  if (file === "~") return os.homedir();
+  return file.startsWith("~/") ? path.join(os.homedir(), file.slice(2)) : file;
+}
+
+// Real directories the loaded memory is read from: each root, plus wherever its index and notes
+// directory link to. A write under any of them changes what the next request should carry.
+function loadedMemoryDirs(cwd: string, projects: string[]): string[] {
+  const memoryRoot = path.join(getAgentDir(), "memory");
+  const roots = [
+    ...listDirs(memoryRoot).map((layer) => path.join(memoryRoot, layer)),
+    ...projects.map((name) => path.join(projectMemoryRoot(), name)),
+    pathMemoryDir(cwd),
+  ];
+  const dirs = new Set<string>();
+  for (const root of roots) {
+    for (const target of [root, path.join(root, "memory"), path.join(root, IndexName)]) {
+      try {
+        const real = fs.realpathSync(target);
+        dirs.add(target.endsWith(IndexName) ? path.dirname(real) : real);
+      } catch {
+        // Not created yet: nothing there is loaded.
+      }
+    }
+  }
+  return [...dirs];
+}
+
+function isLoadedMemory(file: string, cwd: string, projects: string[]): boolean {
+  let real: string;
+  try {
+    real = fs.realpathSync(file);
+  } catch {
+    return false;
+  }
+  return loadedMemoryDirs(cwd, projects).some((dir) =>
+    real === dir || real.startsWith(dir + path.sep));
+}
+
+// The `--project` flag wins, then the last selection saved in this session, then the pins of
+// this working directory (a new session).
+function startProjects(pi: ExtensionAPI, ctx: ExtensionContext, pins: string[]): string[] {
   const flagged = pi.getFlag(FlagName);
   if (typeof flagged === "string") {
     const selected = parseProjects(flagged);
@@ -258,32 +360,44 @@ function startProjects(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
     return [];
   }
 
-  let saved: string[] = [];
+  let saved: string[] | undefined;
   for (const entry of ctx.sessionManager.getEntries()) {
     if (entry.type === "custom" && entry.customType === EntryType) {
       const name = (entry.data as { name?: unknown } | undefined)?.name;
       saved = typeof name === "string" ? parseProjects(name) ?? [] : [];
     }
   }
-  return saved;
+  return saved ?? pins;
 }
 
-/** Registers the `--project` flag, `/project`, `/memory`, and the `user_memory` prompt section. */
+interface LoadedSkill {
+  config: AutoSkill;
+  text: string;
+  enabled: boolean;
+}
+
+/**
+ * Registers the `--project` flag, the `/project*` commands, `/refresh-memory`, `/memory`, and the
+ * `user_memory` and auto-loaded skill prompt sections.
+ */
 export default function memory(pi: ExtensionAPI): void {
-  const approvals = new MemoryApprovals();
-  let lifetime = new AbortController();
   let projects: string[] = [];
+  let pins: string[] = [];
   let section = "";
   let projectDetails: string[] = [];
-  let skill = "";
-  let useTmnt = true;
-  let stopRequestPatch: (() => void) | undefined;
-  const promptSections = () => ({
-    [SectionName]: section,
-    tmnt_skill: useTmnt ? skill : "TMNT mode is off at the user's request.",
-  });
+  let skills: LoadedSkill[] = [];
+  // The file each write or edit call in flight targets, by tool call.
+  const pendingWrites = new Map<string, string>();
+  const promptSections = (): Record<string, string> => {
+    const sections: Record<string, string> = { [SectionName]: section };
+    for (const { config, text, enabled } of skills) {
+      sections[`${config.name}_skill`] = enabled ? text :
+        `The ${config.name} skill is off at the user's request.`;
+    }
+    return sections;
+  };
 
-  // Keep prompt text stable between session start, project changes, saves and compactions.
+  // Keep prompt text stable between session start, project changes, memory writes and compactions.
   const rebuild = (ctx: ExtensionContext): void => {
     try {
       ({ section, projectDetails } = buildSection(ctx.cwd, projects));
@@ -293,7 +407,11 @@ export default function memory(pi: ExtensionAPI): void {
       projectDetails = ["memory failed to load"];
       if (ctx.hasUI) ctx.ui.notify(`memory: failed to load (${String(error)})`, "error");
     }
-    if (ctx.hasUI) ctx.ui.setStatus("memory", projects.length ? `mem: ${projects.join(", ")}` : undefined);
+    if (ctx.hasUI) {
+      // The footer shows a `*name*` in bold: a project pinned to this directory.
+      const labels = projects.map((name) => pins.includes(name) ? `*${name}*` : name);
+      ctx.ui.setStatus("memory", projects.length ? `mem: ${labels.join(", ")}` : undefined);
+    }
   };
 
   pi.registerFlag(FlagName, {
@@ -301,132 +419,122 @@ export default function memory(pi: ExtensionAPI): void {
     type: "string",
   });
 
+  // Re-read every loaded memory and auto-loaded skill.
   const refresh = (ctx: ExtensionContext): void => {
     rebuild(ctx);
-    skill = readTmnt(ctx);
-    useTmnt = branchUsesTmnt(ctx);
+    skills = readAutoSkills(ctx).map((config) => ({
+      config, text: readSkill(ctx, config.name), enabled: branchUses(config, ctx),
+    }));
+  };
+
+  const select = (ctx: ExtensionContext, selected: string[]): void => {
+    projects = selected;
+    // The existing session entry stores text; a single saved name is already a valid list.
+    pi.appendEntry(EntryType, { name: projects.join(" ") || null });
+    rebuild(ctx);
+  };
+
+  const announce = (ctx: ExtensionContext, what: string): void => {
+    const notice = `${what}. Active: ${projects.join(" ") || "none"} (applies from the next request)`;
+    ctx.ui.notify([notice, ...projectDetails].join("\n"), "info");
+  };
+
+  // Distinct project names, never `none`, or an error and nothing.
+  const requestedNames = (args: string, ctx: ExtensionContext): string[] | undefined => {
+    const parsed = parseProjects(args);
+    if (parsed?.length) return parsed;
+    ctx.ui.notify("Name one or more distinct projects, separated by spaces.", "error");
+    return undefined;
+  };
+
+  const savePins = (ctx: ExtensionContext, next: string[]): boolean => {
+    try {
+      writePins(ctx, next);
+    } catch (error) {
+      ctx.ui.notify(`Could not save pins: ${String(error)}`, "error");
+      return false;
+    }
+    pins = next;
+    return true;
   };
 
   pi.on("session_shutdown", () => {
-    lifetime.abort();
-    approvals.clear();
+    pendingWrites.clear();
   });
   pi.on("session_start", async (event, ctx) => {
-    lifetime.abort();
-    lifetime = new AbortController();
-    approvals.clear();
-    projects = startProjects(pi, ctx);
+    pendingWrites.clear();
+    pins = readPins(ctx);
+    projects = startProjects(pi, ctx, pins);
     if (event.reason === "startup" && typeof pi.getFlag(FlagName) === "string") {
       await offerProjectSetup(projects, ctx);
     }
     refresh(ctx);
   });
-  pi.on("session_tree", (_event, ctx) => { useTmnt = branchUsesTmnt(ctx); });
+  pi.on("session_tree", (_event, ctx) => {
+    for (const skill of skills) skill.enabled = branchUses(skill.config, ctx);
+  });
+  pi.on("session_compact", (_event, ctx) => refresh(ctx));
 
-  pi.on("session_compact", (_event, ctx) => {
-    refresh(ctx);
-    // An automatic continuation can make several requests before the next before_agent_start.
-    // Replace only our latest section values in those requests; preserve tool and prompt deltas.
-    stopRequestPatch?.();
-    stopRequestPatch = pi.on("context_with_system", ({ messages }) => {
-      const updated = messages.slice();
-      for (const [name, body] of Object.entries(promptSections())) {
-        const latest = updated.findLastIndex((msg) => msg.role === "system" &&
-          msg.sections !== undefined && Object.hasOwn(msg.sections, name));
-        const index = Math.max(0, latest);
-        const msg = updated[index];
-        if (msg?.role !== "system") continue;
-        const text = body ? `<${name}>\n${body}\n</${name}>` : null;
-        if ((msg.sections?.[name] ?? null) !== text) {
-          updated[index] = { ...msg, sections: { ...msg.sections, [name]: text } };
-        }
+  // Reload after a successful write or edit of a loaded memory file. Other edits: /refresh-memory.
+  pi.on("tool_execution_start", ({ toolCallId, toolName, args }, ctx) => {
+    const file = (args as { path?: unknown } | undefined)?.path;
+    if ((toolName === "write" || toolName === "edit") && typeof file === "string") {
+      pendingWrites.set(toolCallId, path.resolve(ctx.cwd, expandHome(file)));
+    }
+  });
+  pi.on("tool_execution_end", ({ toolCallId, isError }, ctx) => {
+    const file = pendingWrites.get(toolCallId);
+    pendingWrites.delete(toolCallId);
+    if (file && !isError && isLoadedMemory(file, ctx.cwd, projects)) rebuild(ctx);
+  });
+
+  // Pi records each change as a patch after the leading system message. Send the model one
+  // current copy instead: the leading message carries our sections, later patches lose them.
+  // This also covers the several requests an automatic continuation makes after compaction.
+  pi.on("context_with_system", ({ messages }) => {
+    const head = messages[0];
+    if (head?.role !== "system" || !head.sections) return undefined;
+    const current = Object.entries(promptSections());
+    let changed = false;
+    const updated: typeof messages = [];
+    for (const [index, msg] of messages.entries()) {
+      if (msg.role !== "system" || !msg.sections) {
+        updated.push(msg);
+        continue;
       }
-      return { messages: updated };
-    });
+      const sections = { ...msg.sections };
+      let touched = false;
+      for (const [name, body] of current) {
+        const wanted = index === 0 && body ? `<${name}>\n${body}\n</${name}>` : undefined;
+        if (wanted === undefined ? !Object.hasOwn(sections, name) : sections[name] === wanted) continue;
+        if (wanted === undefined) delete sections[name];
+        else sections[name] = wanted;
+        touched = true;
+      }
+      changed ||= touched;
+      // A patch left with nothing to apply carried only our sections.
+      if (index > 0 && Object.keys(sections).length === 0 && !msg.toolsAdded?.length &&
+          !msg.toolsRemoved?.length && !msg.content) {
+        changed = true;
+        continue;
+      }
+      updated.push(touched ? { ...msg, sections } : msg);
+    }
+    return changed ? { messages: updated } : undefined;
   });
 
   pi.on("before_agent_start", (event) => {
-    stopRequestPatch?.();
-    stopRequestPatch = undefined;
-    if (event.messageType === "user") useTmnt = tmntRequest(event.prompt) ?? useTmnt;
-    Object.assign(event.systemPromptOptions.sections, promptSections());
-  });
-
-  pi.registerTool({
-    name: "save_memory",
-    label: "Save memory",
-    description: "Save and verify a scoped note and its MEMORY.md entry. PROJECT requires an " +
-      "active project; GLOBAL requires an existing layer. No scope fallback.",
-    exposure: "model-only",
-    executionMode: "sequential",
-    // The inline review owns the pending call. Don't echo its raw arguments in the transcript.
-    renderShell: "self",
-    renderCall: () => new Container(),
-    renderResult(result, { expanded }, theme, context) {
-      const text = plain(contentText(result.content));
-      const pad = context.outputPad;
-      if (context.isError) {
-        const fg = extensionColor(theme, "memory.error", "error");
-        return new Text(theme.style(`Memory: ${text}`, { fg }), pad, 0);
+    if (event.messageType === "user") {
+      for (const skill of skills) {
+        skill.enabled = skillRequest(skill.config, event.prompt) ?? skill.enabled;
       }
-      // Use the verified destination, including for older sessions and implicit project names.
-      const receipt = /^Verified (PROJECT|GLOBAL|PATH): (.+)\nIndex: .+$/.exec(text);
-      if (!receipt || expanded) return new Text(text, pad, 0);
-      const [, scope, note] = receipt;
-      const project = scope === "PROJECT" ? path.basename(path.dirname(path.dirname(note))) : "";
-      const layer = scope === "GLOBAL" ? context.args?.layer : "";
-      const target = [scope, project, layer, path.basename(note)].filter(Boolean).join(" · ");
-      const fg = extensionColor(theme, "memory.saved", "success");
-      return new TruncatedText(theme.style(`✓ Memory saved · ${plain(target)}`, { fg }), pad, 0);
-    },
-    parameters: Type.Object({
-      scope: StringEnum(["PROJECT", "PATH", "GLOBAL"] as const),
-      project: Type.Optional(Type.String({ description: "Required if multiple projects are active" })),
-      layer: Type.Optional(Type.String({ description: "GLOBAL only, e.g. dotfiles" })),
-      slug: Type.String({ description: "Kebab-case filename stem, without .md" }),
-      title: Type.String(),
-      description: Type.String({ description: "One-line index hook" }),
-      kind: StringEnum(["feedback", "project", "reference", "user"] as const),
-      body: Type.String({ description: "Markdown without frontmatter" }),
-      alwaysRead: Type.Optional(Type.Boolean({ description: "Default false; omit to keep section" })),
-      replace: Type.Optional(Type.Boolean({ description: "Replace an existing note after reading it" })),
-    }, { additionalProperties: false }),
-    async execute(toolCallId, request, runSignal, _update, ctx) {
-      const sessionId = ctx.sessionManager.getSessionId();
-      const signal = runSignal ? AbortSignal.any([runSignal, lifetime.signal]) : lifetime.signal;
-      const selected = projects;
-      const verified = await saveMemory(request, {
-        cwd: ctx.cwd,
-        agentDir: getAgentDir(),
-        projects: selected,
-        layers: listDirs(path.join(getAgentDir(), "memory")),
-        approvals,
-        queue: withFileMutationQueue,
-        policy: () => {
-          signal.throwIfAborted();
-          if (projects !== selected) throw new Error("Project selection changed during save.");
-          const query: PolicyRequest = { sessionId };
-          pi.events.emit("memory:policy", query);
-          if (!query.policy) throw new Error("Memory save blocked: no live policy or tool decision.");
-          return query.policy;
-        },
-        confirm: async (preview) => {
-          if (ctx.mode === "tui") {
-            const focus: FocusRequest = { sessionId, toolCallId, signal };
-            pi.events.emit("memory:focus", focus);
-            if (!focus.ready) throw new Error("Memory save blocked: permission-focus unavailable.");
-            if (!await focus.ready) return "no";
-          }
-          return showPreview(ctx, preview, signal);
-        },
-      });
-      rebuild(ctx);
-      return { content: [{ type: "text", text: `Verified ${verified}` }], details: undefined };
-    },
+    }
+    Object.assign(event.systemPromptOptions.sections, promptSections());
   });
 
   pi.registerCommand(FlagName, {
     description: "Show or replace the active project list (last wins; `none` clears it)",
+    getArgumentCompletions: completeProjects,
     handler: async (args, ctx) => {
       const requested = args.trim();
       if (requested === "") {
@@ -439,13 +547,81 @@ export default function memory(pi: ExtensionAPI): void {
         return;
       }
       await offerProjectSetup(selected, ctx);
-      projects = selected;
-      const names = projects.join(" ");
-      // The existing session entry stores text; a single saved name is already a valid list.
-      pi.appendEntry(EntryType, { name: names || null });
+      select(ctx, selected);
+      announce(ctx, "Selected");
+    },
+  });
+
+  pi.registerCommand(`${FlagName}-add`, {
+    description: "Append projects to the active list (later projects win)",
+    getArgumentCompletions: completeProjects,
+    handler: async (args, ctx) => {
+      const requested = requestedNames(args, ctx);
+      if (!requested) return;
+      const added = requested.filter((name) => !projects.includes(name));
+      await offerProjectSetup(added, ctx);
+      select(ctx, [...projects, ...added]);
+      announce(ctx, `Added: ${added.join(" ") || "none (already active)"}`);
+    },
+  });
+
+  pi.registerCommand(`${FlagName}-drop`, {
+    description: "Remove projects from the active list of this session",
+    getArgumentCompletions: completeProjects,
+    handler: async (args, ctx) => {
+      const requested = requestedNames(args, ctx);
+      if (!requested) return;
+      const inactive = requested.filter((name) => !projects.includes(name));
+      if (inactive.length) {
+        ctx.ui.notify(`Not active: ${inactive.join(" ")}. Nothing dropped.`, "error");
+        return;
+      }
+      select(ctx, projects.filter((name) => !requested.includes(name)));
+      announce(ctx, `Dropped: ${requested.join(" ")}`);
+    },
+  });
+
+  pi.registerCommand(`${FlagName}-pin`, {
+    description: "Pin projects to this directory: new sessions here load them. No names: list pins",
+    getArgumentCompletions: completeProjects,
+    handler: async (args, ctx) => {
+      if (args.trim() === "") {
+        const where = pinsFile(ctx) ?? "unsaved session: no pins";
+        ctx.ui.notify(`pinned here: ${pins.join(" ") || "none"} (${where})`, "info");
+        return;
+      }
+      const requested = requestedNames(args, ctx);
+      if (!requested) return;
+      await offerProjectSetup(requested, ctx);
+      if (!savePins(ctx, [...pins, ...requested.filter((name) => !pins.includes(name))])) return;
+      select(ctx, [...projects, ...requested.filter((name) => !projects.includes(name))]);
+      announce(ctx, `Pinned here: ${pins.join(" ")}`);
+    },
+  });
+
+  pi.registerCommand(`${FlagName}-unpin`, {
+    description: "Unpin projects from this directory. Running sessions keep them loaded",
+    getArgumentCompletions: completeProjects,
+    handler: async (args, ctx) => {
+      const requested = requestedNames(args, ctx);
+      if (!requested) return;
+      const unpinned = requested.filter((name) => !pins.includes(name));
+      if (unpinned.length) {
+        ctx.ui.notify(`Not pinned here: ${unpinned.join(" ")}. Nothing unpinned.`, "error");
+        return;
+      }
+      if (!savePins(ctx, pins.filter((name) => !requested.includes(name)))) return;
       rebuild(ctx);
-      const notice = `Selected: ${names || "none"} (applies from the next prompt)`;
-      ctx.ui.notify([notice, ...projectDetails].join("\n"), "info");
+      announce(ctx, `Unpinned: ${requested.join(" ")}; still loaded in this session`);
+    },
+  });
+
+  pi.registerCommand("refresh-memory", {
+    description: "Re-read all loaded memory and auto-loaded skills, replacing what the model sees",
+    handler: async (_args, ctx) => {
+      pins = readPins(ctx);
+      refresh(ctx);
+      announce(ctx, `Memory reloaded: ${Buffer.byteLength(section)} bytes`);
     },
   });
 
@@ -457,8 +633,11 @@ export default function memory(pi: ExtensionAPI): void {
         `global layers: ${listDirs(memoryRoot).join(", ") || "none"} (${memoryRoot})`,
         `projects at last refresh (last wins): ${projects.join(", ") || "none"}`,
         ...projectDetails,
+        `pinned here: ${pins.join(", ") || "none"}`,
         `path scope: ${pathMemoryDir(ctx.cwd)}`,
         `prompt section: ${Buffer.byteLength(section)} bytes`,
+        `auto-loaded skills: ${skills.map(({ config, enabled }) =>
+          `${config.name}${enabled ? "" : " (off)"}`).join(", ") || "none"}`,
       ];
       ctx.ui.notify(lines.join("\n"), "info");
     },

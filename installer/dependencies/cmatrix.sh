@@ -14,8 +14,8 @@ install_cmatrix() {
     local PACKAGEDIRNAME="cmatrix-$CMATRIX_VERSION"
 
     cd $THISDIR
-    local TMPDIR
-    TMPDIR=$(build_tmpdir cmatrix) || return 1
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir cmatrix) || return 1
 
     # MacOS fix
     local ADDITIONAL_C_FLAGS="-I$NCDIR/include -I$NCDIR/include/ncursesw"
@@ -26,7 +26,7 @@ install_cmatrix() {
     fi
 
     # Out-of-source cmake build so the extracted source stays clean.
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
       fetch_package $PACKAGETARNAME $PACKAGEURL && \
       tar -xzf $PACKAGETARNAME && \
       rm $PACKAGETARNAME && \
@@ -47,12 +47,12 @@ install_cmatrix() {
     if [ $? -ne 0 ]; then
       echo "cmatrix build failed."
       cd $THISDIR
-      rm -rf $TMPDIR
+      rm -rf $TMP_BUILD_DIR
       return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
   else
     echo "ncurses not found! cmatrix requires ncurses!"
     return 1

@@ -2,10 +2,12 @@
 // Pin the active file preview above the dialog so batched tool calls cannot push it off-screen.
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
-  isKeyRelease, matchesKey, stripTerminalSequences, type TUI,
+  type Component, type Container, CURSOR_MARKER, isKeyRelease, matchesKey, parseKey,
+  stripTerminalSequences, type TUI,
 } from "@earendil-works/pi-tui";
 import { ReviewWindow } from "../../shared/review-panel/navigation.ts";
 import { reviewRows } from "../../shared/review-panel/panel.ts";
+import { rowLayout } from "./blocks.ts";
 
 const WidgetKey = "montifier:file-review";
 
@@ -20,18 +22,15 @@ interface ActiveReview {
   view: ReviewWindow;
   visible: boolean;
   renderedEmpty: boolean;
+  minimized: boolean;
 }
 
 function renderReviewPanel(source: ReviewSource, theme: Theme, view: ReviewWindow,
-  width: number, height: number): string[] {
+  width: number, height: number, minimized: boolean): string[] {
   const lines = source.render(width);
-  const titleAnsi = theme.getFgAnsi("toolTitle");
-  const header = lines.findIndex((row) => row.includes(titleAnsi));
-  if (header < 0) return [];
-
-  const gap = lines.findIndex((row, index) =>
-    index > header && !stripTerminalSequences(row).trim());
-  if (gap < 0 || gap >= lines.length - 1) return [];
+  const layout = rowLayout(lines, theme);
+  if (!layout || layout.gap >= lines.length - 1) return [];
+  const { header, gap } = layout;
 
   // Keep Pi's computed preview, including fuzzy-match context and word-level highlights.
   const target = lines.slice(header, gap).map((row) => stripTerminalSequences(row).trim());
@@ -46,7 +45,9 @@ function renderReviewPanel(source: ReviewSource, theme: Theme, view: ReviewWindo
     title: source.tool === "edit" ? "PROPOSED EDIT" : "PROPOSED WRITE",
     target: target.join(" "),
     body: lines.slice(start, end),
-    hint: "PgUp/PgDn scroll",
+    hint: "Ctrl+F/Ctrl+B page",
+    note: minimized ? "zR show" : "zM hide",
+    minimized,
   });
 }
 
@@ -54,9 +55,28 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
   const sources = new Map<string, ReviewSource>();
   let active: ActiveReview | undefined;
   let pending: { requestId: string; toolCallId: string } | undefined;
+  // A `z` went through to the dialog, which ignores it; the next key may complete zM or zR.
+  let folding = false;
+  // The engine's dialog draws a text cursor only in its reason box; every key there is text.
+  let typing = false;
+  // Pi's fullscreen transcript takes its paging keys (Ctrl+F/B in keybindings.json) before any
+  // extension listener sees them, unless the focused component captures viewport input. The
+  // dialog is focused in the composer slot; it captures them only while the panel can use them.
+  let watching = false;
+  const capturing = new WeakSet<Component>();
+  const capture = (component: Component) => {
+    // Leave components that already decide this themselves, such as the editor.
+    if (capturing.has(component) || "capturesViewportInput" in component) return;
+    capturing.add(component);
+    Object.defineProperty(component, "capturesViewportInput", {
+      configurable: true,
+      get: () => watching && !typing && !!active?.visible && !active.minimized,
+    });
+  };
 
   const clear = () => {
     pending = undefined;
+    folding = false;
     if (!active) return;
     active = undefined;
     ctx.ui.setWidget(WidgetKey, undefined);
@@ -71,6 +91,7 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
       view: new ReviewWindow(),
       visible: false,
       renderedEmpty: false,
+      minimized: false,
     };
     active = state;
 
@@ -83,7 +104,8 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
           return [];
         }
         try {
-          const rows = renderReviewPanel(current, theme, state.view, width, widgetTui.terminal.rows);
+          const rows = renderReviewPanel(current, theme, state.view, width,
+            widgetTui.terminal.rows, state.minimized);
           const empty = rows.length === 0;
           state.visible = !empty;
           if (empty !== state.renderedEmpty) {
@@ -129,10 +151,34 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
   });
 
   const input = ctx.ui.onTerminalInput((data) => {
-    if (!active?.visible || !active.view.scrollable || isKeyRelease(data)) return;
-    // j/k, arrows and letter keys belong to the permission dialog, not the diff.
-    if (matchesKey(data, "pageUp")) active.view.scroll("pageUp");
-    else if (matchesKey(data, "pageDown")) active.view.scroll("pageDown");
+    // Mouse reports and focus changes are not keys; leave them to the TUI.
+    if (!active || isKeyRelease(data) || data.startsWith("\x1b[<") ||
+        data === "\x1b[I" || data === "\x1b[O") return;
+    if (typing) {
+      folding = false;
+      return;
+    }
+    const state = active;
+    const folded = folding;
+    folding = false;
+    if (folded) {
+      const key = parseKey(data);
+      const minimize = key === "M" || key === "shift+m";
+      if (minimize || key === "R" || key === "shift+r") {
+        state.minimized = minimize;
+        tui.requestRender();
+        return { consume: true };
+      }
+    }
+    if (matchesKey(data, "z")) {
+      folding = true;
+      return;
+    }
+    // j/k, arrows and letter keys belong to the permission dialog, not the diff. Minimized,
+    // Ctrl+F/B reach Pi's transcript scrolling instead.
+    if (state.minimized || !state.visible) return;
+    if (matchesKey(data, "ctrl+f")) state.view.page(1);
+    else if (matchesKey(data, "ctrl+b")) state.view.page(-1);
     else return;
     tui.requestRender();
     return { consume: true };
@@ -147,8 +193,25 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
         tui.requestRender();
       }
     },
+    // Watch the slot the dialog replaces the composer in. Returns the undo.
+    watchComposer(composer: Container): () => void {
+      const render = composer.render;
+      const watched = (width: number) => {
+        const lines = render.call(composer, width);
+        typing = lines.some((line) => line.includes(CURSOR_MARKER));
+        for (const child of composer.children) capture(child);
+        return lines;
+      };
+      composer.render = watched;
+      watching = true;
+      return () => {
+        if (composer.render === watched) composer.render = render;
+        watching = false;
+        typing = false;
+      };
+    },
     isReviewing(toolCallId: string): boolean {
-      return active?.toolCallId === toolCallId && !active.renderedEmpty;
+      return active?.toolCallId === toolCallId && !active.minimized && !active.renderedEmpty;
     },
     dispose() {
       input();

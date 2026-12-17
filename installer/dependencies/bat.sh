@@ -24,14 +24,14 @@ install_bat() {
           BATURL="https://github.com/sharkdp/bat/releases/download/v$BAT_VERSION/bat-v$BAT_VERSION-aarch64-unknown-linux-gnu.tar.gz"
       fi
       if [[ "$BATURL" != "" ]]; then
-          local TMPDIR
-          TMPDIR=$(build_tmpdir bat) || return 1
+          local TMP_BUILD_DIR
+          TMP_BUILD_DIR=$(build_tmpdir bat) || return 1
           echo "Fetching static bat binaries"
-          cd $TMPDIR && fetch_package "$(basename $BATURL)" $BATURL && tar -xzf bat*.tar.gz && rm bat*.tar.gz && mv bat*/bat $LOCALDIR/bin/bat
+          cd $TMP_BUILD_DIR && fetch_package "$(basename $BATURL)" $BATURL && tar -xzf bat*.tar.gz && rm bat*.tar.gz && mv bat*/bat $LOCALDIR/bin/bat
           if [ $? -ne 0 ]; then
               echo "Failed to fetch/install bat."
               cd $THISDIR
-              rm -rf $TMPDIR
+              rm -rf $TMP_BUILD_DIR
               return 1
           fi
       else
@@ -42,7 +42,7 @@ install_bat() {
       fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }
 
 configure_bat() {

@@ -13,10 +13,10 @@ install_diff_so_fancy() {
     local PACKAGEDIRNAME="diff-so-fancy-$DIFF_SO_FANCY_VERSION"
 
     cd $THISDIR
-    local TMPDIR
-    TMPDIR=$(build_tmpdir diff_so_fancy) || return 1
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir diff_so_fancy) || return 1
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         fetch_package $PACKAGETARNAME $PACKAGEURL && \
         tar -xzf $PACKAGETARNAME && \
         rm $PACKAGETARNAME && \
@@ -29,12 +29,12 @@ install_diff_so_fancy() {
     if [ $? -ne 0 ]; then
         echo "diff-so-fancy build failed."
         cd $THISDIR
-        rm -rf $TMPDIR
+        rm -rf $TMP_BUILD_DIR
         return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }
 
 configure_diff_so_fancy() {

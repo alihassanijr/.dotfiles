@@ -21,16 +21,16 @@ install_cmake() {
         CMAKEURL="https://github.com/Kitware/CMake/releases/download/v$CMAKE_VERSION/cmake-$CMAKE_VERSION-linux-aarch64.tar.gz"
     fi
     if [[ "$CMAKEURL" != "" ]]; then
-        local TMPDIR
-        TMPDIR=$(build_tmpdir cmake) || return 1
+        local TMP_BUILD_DIR
+        TMP_BUILD_DIR=$(build_tmpdir cmake) || return 1
         echo "Fetching static cmake binaries"
-        cd $TMPDIR && fetch_package "$(basename $CMAKEURL)" $CMAKEURL && tar -xzf cmake*.tar.gz && rm cmake*.tar.gz && \
+        cd $TMP_BUILD_DIR && fetch_package "$(basename $CMAKEURL)" $CMAKEURL && tar -xzf cmake*.tar.gz && rm cmake*.tar.gz && \
             mv $CMAKEDIR/bin/* $LOCALDIR/bin/ && \
             cp -r -n -v $CMAKEDIR/share/* $LOCALDIR/share/
         if [ $? -ne 0 ]; then
             echo "Failed to fetch/install cmake."
             cd $THISDIR
-            rm -rf $TMPDIR
+            rm -rf $TMP_BUILD_DIR
             return 1
         fi
     else
@@ -41,5 +41,5 @@ install_cmake() {
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

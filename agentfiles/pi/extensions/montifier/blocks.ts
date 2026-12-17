@@ -7,14 +7,21 @@ import type { FileReview } from "./file-review.ts";
 
 const FileTools = new Set(["read", "write", "edit"]);
 
-function collapseHeader(source: readonly string[], theme: Theme): readonly string[] {
+// A native file tool row: its header in the tool title color (a long path wraps), then a blank
+// spacer, then the preview. Undefined for a layout this doesn't recognize.
+export function rowLayout(source: readonly string[], theme: Theme):
+  { header: number; gap: number } | undefined {
   const title = theme.getFgAnsi("toolTitle");
   const header = source.findIndex((row) => row.includes(title));
-  if (header < 0) return source;
+  if (header < 0) return undefined;
   const gap = source.findIndex((row, index) =>
     index > header && !stripTerminalSequences(row).trim());
-  if (gap < 0) return source;
-  return source.slice(0, gap + 1);
+  return gap < 0 ? undefined : { header, gap };
+}
+
+function collapseHeader(source: readonly string[], theme: Theme): readonly string[] {
+  const layout = rowLayout(source, theme);
+  return layout ? source.slice(0, layout.gap + 1) : source;
 }
 
 function shade(source: readonly string[], tool: string | undefined, theme: Theme): readonly string[] {
@@ -22,12 +29,9 @@ function shade(source: readonly string[], tool: string | undefined, theme: Theme
   if (tool) {
     // The native file tools separate the (possibly wrapped) path from the preview by a spacer.
     // Leave the header, the final padding row and the red error background alone.
-    const title = theme.getFgAnsi("toolTitle");
-    const header = source.findIndex((row) => row.includes(title));
-    if (header < 0) return source;
-    const gap = source.findIndex((row, index) =>
-      index > header && !stripTerminalSequences(row).trim());
-    if (gap < 0 || gap >= source.length - 2) return source;
+    const layout = rowLayout(source, theme);
+    if (!layout || layout.gap >= source.length - 2) return source;
+    const { gap } = layout;
     const error = theme.getBgAnsi("toolErrorBg");
     return source.map((row, index) => index > gap && index < source.length - 1 &&
       !row.includes(error) ? paint(row, bg) : row);

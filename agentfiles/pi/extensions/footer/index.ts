@@ -1,10 +1,12 @@
 // One-line footer for pi, in place of the built-in three lines.
 //
-//   MODE > MCP > memory >              < directory < branch < model < thinking < context
+//   MODE > MCP > memory >      < session name >      < directory < branch < model < thinking < context
 //
 // Left: the texts extensions set with ctx.ui.setStatus(), the permission mode first.
+// Middle: the session name, if set (/name), centred in the gap between the two sides.
 // Right: where the session runs and what it runs on. No token counts, no cost.
-// A line too narrow for both sides drops parts of the right side, the directory first.
+// A line too narrow for both sides drops the session name, then parts of the right side, the
+// directory first.
 
 import * as os from "node:os";
 import * as path from "node:path";
@@ -25,6 +27,7 @@ const MinGap = 2;
 const EdgePadding = 2;
 const MaxPathCells = 40;
 const MaxBranchCells = 24;
+const MaxSessionCells = 32;
 const MeterCells = 10;
 const PartialCell = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
 // Context use, in percent, at which the meter turns amber and then red.
@@ -67,10 +70,19 @@ function statusParts(statuses: ReadonlyMap<string, string>, theme: Theme): Segme
       }
       case "permission-focus": return segment(theme, text, "warning", "toolPendingBg", true);
       case "mcp": return segment(theme, text.replace("🔌 MCP:", "◇ MCP:"), "borderMuted", "text");
-      case "memory": return segment(theme, `▤ ${text}`, "thinkingText", "toolPendingBg");
+      case "memory": return memorySegment(theme, text);
       default: return segment(theme, text, otherPapers[other++ % otherPapers.length]!, "toolPendingBg");
     }
   });
+}
+
+// The memory extension writes a project pinned to this directory as `*name*`: show it in bold.
+function memorySegment(theme: Theme, text: string): Segment {
+  const background = theme.colors.thinkingText;
+  const face = ` ▤ ${text} `.split(/\*([^*]+)\*/).map((part, index) =>
+    theme.style(part, { fg: theme.colors.toolPendingBg, bg: background, bold: index % 2 === 1 }))
+    .join("");
+  return { background, face };
 }
 
 function segment(theme: Theme, text: string, paper: Tone, ink: Tone, bold = false): Segment {
@@ -122,8 +134,30 @@ function sessionParts(ctx: ExtensionContext, branch: string | null, theme: Theme
   return parts;
 }
 
+// The gap between the two sides, with the session name as a pointed block centred on the line
+// when it fits with room to spare on both sides.
+function middleBand(theme: Theme, name: string | undefined, gap: number, leftWidth: number,
+  innerWidth: number): Segment {
+  const background = theme.colors.customMessageBg;
+  const fill = (cells: number) => theme.bg("customMessageBg", " ".repeat(cells));
+  const label = name ?
+    truncateToWidth(replaceControlCharacters(stripTerminalSequences(name)).trim(), MaxSessionCells) : "";
+  const blockWidth = visibleWidth(label) + 2 + 2 * SeamWidth;
+  if (!label || blockWidth + 2 * MinGap > gap) return { background, face: fill(gap) };
+  const centred = Math.floor((innerWidth - blockWidth) / 2) - leftWidth;
+  const before = Math.max(MinGap, Math.min(gap - blockWidth - MinGap, centred));
+  const paper = theme.colors.accent;
+  const block = theme.style(LeftArrow, { fg: paper, bg: background }) +
+    theme.style(` ${label} `, { fg: theme.colors.toolPendingBg, bg: paper }) +
+    theme.style(RightArrow, { fg: paper, bg: background });
+  return { background, face: fill(before) + block + fill(gap - before - blockWidth) };
+}
+
 /** Replaces pi's footer with one line: extension statuses left, session facts right. */
 export default function footer(pi: ExtensionAPI): void {
+  let repaint: (() => void) | undefined;
+  pi.on("session_info_changed", () => repaint?.());
+
   // Set again at every session start: the context of the session before is no longer valid.
   pi.on("session_start", (_event, ctx) => {
     if (!ctx.hasUI) return;
@@ -132,9 +166,14 @@ export default function footer(pi: ExtensionAPI): void {
       const paint: Paint = (color, text) => theme.fg(color, text);
       const contextChip = (text: string) => segment(theme, text, "selectedBg", "text");
       const stopWatching = footerData.onBranchChange(() => tui.requestRender());
+      const ownRepaint = () => tui.requestRender();
+      repaint = ownRepaint;
 
       return {
-        dispose: stopWatching,
+        dispose() {
+          stopWatching();
+          if (repaint === ownRepaint) repaint = undefined;
+        },
         invalidate() {},
         render(width: number): string[] {
           const statuses = footerData.getExtensionStatuses();
@@ -163,7 +202,7 @@ export default function footer(pi: ExtensionAPI): void {
             const priority = pending ? segment(theme, pending, "warning", "toolPendingBg", true).face : powerline(theme, left);
             return [pad + truncateToWidth(priority, innerWidth) + pad];
           }
-          const band = { background: theme.colors.customMessageBg, face: theme.bg("customMessageBg", " ".repeat(gap)) };
+          const band = middleBand(theme, pi.getSessionName(), gap, leftWidth, innerWidth);
           return [pad + powerline(theme, [...left, band, ...right], left.length + 1) + pad];
         },
       };
