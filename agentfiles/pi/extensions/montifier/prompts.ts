@@ -6,6 +6,8 @@ import {
 } from "@earendil-works/pi-tui";
 import { blockRenderer } from "./blocks.ts";
 import type { FileReview } from "./file-review.ts";
+import { activeEdits } from "./vim/edits.ts";
+import { attachTranscript } from "./vim/transcript.ts";
 
 // Native user-message marks the top and bottom padding rows as terminal prompt boundaries.
 const ZoneStart = "\x1b]133;A\x07";
@@ -49,8 +51,12 @@ export function styleTranscript(tui: TUI, header: Component, theme: Theme,
   const chat = document instanceof Container ? document.children[2] : undefined;
   if (!(chat instanceof Container) || !(widgets instanceof Container)) return;
 
+  // Vim mode reads and paints the transcript through the document's rendering.
+  const detachTranscript = attachTranscript(document as Container, chat);
   const panels = new WeakMap<Component, { native: Render; styled: Render }>();
   const decorate = (item: Component): void => {
+    // A message edited in Vim mode shows its edit, also after a restart or a branch switch.
+    activeEdits()?.display(item);
     if (panels.has(item)) return;
     const native = item.render;
     let styled = blockRenderer(item, theme, tui, reviews);
@@ -77,6 +83,7 @@ export function styleTranscript(tui: TUI, header: Component, theme: Theme,
   const unwatch = composer instanceof Container ? reviews.watchComposer(composer) : undefined;
   tui.requestRender();
   return () => {
+    detachTranscript();
     unwatch?.();
     if (widgets.render === tight) widgets.render = render;
     if (chat.addChild === append) chat.addChild = add;

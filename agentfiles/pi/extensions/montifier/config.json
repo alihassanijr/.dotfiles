@@ -1,3 +1,4 @@
 {
-  "vimModeKey": "ctrl+p"
+  "vimModeKey": "ctrl+p",
+  "vimSearchHistory": 100
 }

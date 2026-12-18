@@ -2,6 +2,7 @@
 // Pi itself loads a skill only on demand. The list lives in config.json beside this extension.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { contentText } from "@earendil-works/pi-ai";
 import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 
@@ -15,7 +16,8 @@ export interface AutoSkill {
 const SkillName = /^[a-z0-9][a-z0-9-]*$/;
 
 export function configFile(): string {
-  return join(getAgentDir(), "extensions", "memory", "config.json");
+  // Beside this file, whatever the installer names the extension's directory.
+  return fileURLToPath(new URL("./config.json", import.meta.url));
 }
 
 function isTextList(value: unknown): value is string[] {

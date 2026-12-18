@@ -23,6 +23,7 @@
   "defaultProjectTrust": "ask",
   "theme": "monty",
   "tuiMode": "fullscreen",
+  "quietStartup": "header",
   "editorPaddingX": 2,
   "fullscreenCopyOnSelect": false,
   "cacheWarming": "off",

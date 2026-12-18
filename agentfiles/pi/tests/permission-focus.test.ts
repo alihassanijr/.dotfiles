@@ -1,7 +1,7 @@
 // Offline state-machine checks; no Pi instance, filesystem mutations, or tool execution.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FocusQueue } from "../extensions/permission-focus/queue.ts";
+import { FocusQueue } from "../extensions/montifier-permission-focus/queue.ts";
 
 test("five seconds since typing releases the batch, not five seconds per ask", async (ctx) => {
   ctx.mock.timers.enable({ apis: ["Date", "setTimeout"] });

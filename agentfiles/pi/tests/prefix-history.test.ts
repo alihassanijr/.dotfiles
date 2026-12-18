@@ -1,7 +1,7 @@
 // Offline history regressions. No Pi instance or saved sessions are needed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HistoryCursor } from "../extensions/prefix-history/recall.ts";
+import { HistoryCursor } from "../extensions/montifier-prefix-history/recall.ts";
 
 const prefixAllowed = () => true;
 const notAPrefix = () => false;

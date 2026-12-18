@@ -1,0 +1,1 @@
+Throwaway file for testing that Ctrl+G text survives a permission prompt. Delete after the test.

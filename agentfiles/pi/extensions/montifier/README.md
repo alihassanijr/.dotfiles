@@ -1,0 +1,147 @@
+<!-- AI-generated. Verify against the code before trusting any claim here. -->
+# Montifier
+
+Montifier is Pi's interactive look, not a separate executable or session store: the header,
+the composer frame, the boxes around messages and tool calls, the review panel for file
+changes, and Vim mode. `pi`, `~/.pi`, keybindings and permissions are unchanged. Run
+`make install` when adding its extension link, then restart Pi. Its colors come from the theme
+([`themes/README.md`](../../themes/README.md)); `/reload` applies changes, including the
+terminal canvas.
+
+## Header, canvas and composer
+
+The header uses plain ASCII for the dome and portico; narrow panes get a compact wordmark. The
+header plate sits on the terminal's own background, so it follows the canvas.
+
+With the `monty` theme, Montifier sets the running terminal's canvas to navy (`#08182C`) with
+OSC 11; tmux 3.7-ap1 applies this to the emitting pane. On normal shutdown it resets the
+background to the terminal default with OSC 111. No Alacritty CLI is needed. If a forced kill
+prevents cleanup, `printf '\033]111\007'` in that pane resets it. Both Alacritty configs use
+[JetBrainsMono Nerd Font Mono](../../../../README.md#resources); their normal background and
+opacity are unchanged.
+
+The editable draft has a closed heavy frame with square corners (`┏━┓`), one color
+(`ext.montifier.composer.border`), bold, whatever the model or thinking level, and keeps the
+native working indicator. In regular mode, a sent message instead gets a slim left rail: no
+corner glyphs on the text rows, no right wall, and no decorative top or bottom row. Blank lines
+in the message stay intact.
+
+## Messages
+
+In fullscreen mode every message sits on the canvas, framed like a tool call:
+
+- the user's in a rounded box, `ext.montifier.user.border`;
+- each thinking run in a rounded box titled Thinking, `ext.montifier.thinking.border`;
+- each answer between a rule above and a rule below, `ext.montifier.assistant.border`, with no
+  side borders, so lines copied from it carry no border characters.
+
+Pi's own message backgrounds are dropped; code blocks keep the code background. Thinking text
+drops its italics: under tmux, italics can show as a highlight behind the text. Regular mode
+keeps the slim rail for the user's messages. A box with nothing inside shows its title inside
+instead.
+
+## Tool calls
+
+Every tool call in the transcript sits in one kind of box, on the canvas like the messages:
+rounded corners, side borders, the tool's header (`edit path`, `$ command`) set into the top
+border, and a blank row between calls. The border is `ext.montifier.tool.border`. A failed call
+gets `ext.montifier.tool.failedBorder` and its output on a faint red
+(`ext.montifier.code.rejectedBg`); the reason after its last blank row stays on the canvas. File
+previews sit on the code background (`ext.montifier.code.bg`); a painted row lends its
+background to the border cells beside it, so no canvas shows between border and code. Clicks
+inside a box reach the rows they show.
+
+Pi previews a write as the new file content, highlighted by file type. Pi 1.10 draws an edit's
+diff without syntax colors; Montifier redraws the same diff lines, in the panel and the
+transcript, with Pi's own `highlightCode` for the file's language, and marks added and removed
+lines with a faint line background (`ext.montifier.diff.addedBg`,
+`ext.montifier.diff.removedBg`). Pi's inverted word-level changes are not kept.
+
+## Review panel
+
+The review panel (`../../shared/review-panel/`) shows a pending edit or write in the same box,
+pinned above the permission question: `[edit]`, `[new file]` or `[overwrite]` and the path
+(relative inside the working directory, absolute elsewhere) in the top border, the lines shown
+in the bottom one. Whether a write creates its file is checked when the prompt opens. The frame
+is faint when every line is shown, bright and bold while part of the preview is out of view:
+orange for changes, green for new files. The panel uses at most half the pane height and always
+shows the whole preview: it expands the row Pi would shorten (long writes) and hands it back at
+Pi's `Ctrl+O` setting.
+
+While the panel is open, every edit or write call still waiting or running shrinks in the
+transcript to its title, marked `minimized`, the one under review included.
+
+Keys: `j`/`k` scroll a line, `Ctrl+F`/`Ctrl+B` a page, `gg`/`G` to either end; the dialog's
+choices keep the arrow keys. While the engine's `(r)` reason box is open, the panel leaves every
+key to it.
+
+`zM` minimizes the panel to one boxed line, `outstanding change hidden · zR show`; `zR` brings
+it back. While minimized:
+
+- the shrunk calls show in full in the transcript;
+- the engine's dialog is hidden and gets no keys, so nothing is approved or refused out of
+  sight; only Ctrl combinations pass;
+- `j`/`k` and `gg`/`G` scroll the transcript, and `Ctrl+F`/`Ctrl+B` page it.
+
+`keybindings.json` binds `Ctrl+F`/`Ctrl+B` to Pi's transcript paging everywhere, replacing their
+editor cursor moves. Search the transcript with Vim mode's `/`.
+
+## Vim mode
+
+`Ctrl+P` (`vimModeKey` in `config.json`) replaces the composer with a `VIM MODE` pill and
+switches the canvas to `ext.montifier.vim.canvas`. A cursor (an inverted cell) moves through the
+conversation; `q`, `Esc` or the same key return to the prompt. Everything but leaving needs
+fullscreen mode. Only a theme that defines `ext.montifier.vim.canvas` changes the canvas.
+
+| Keys | Action |
+|------|--------|
+| `h j k l`, arrows | Move; `j`/`k` keep the column across short lines |
+| `Ctrl+D` / `Ctrl+U`, `Ctrl+F` / `Ctrl+B` | Half and full pages; window and cursor move together |
+| `gg` / `G`, `H M L` | Ends of the conversation, top, middle and bottom of the view |
+| `w b e`, `W B E`, `0 ^ $` | Words, WORDs, line start and end |
+| `J` / `K` | Next message (or tool call); `K` goes to the start of the current one first |
+| `/` `?`, `n` `N` | Search forward or back with a Vim pattern, repeat |
+| Space | Hide the search highlights; `n` and `N` continue and show them again |
+| Up / Down (search line) | Earlier patterns starting with what is typed; `vimSearchHistory` in `config.json` (default 100, at most 10000), kept while Pi runs |
+| `*` `#`, `g*` `g#` | Search the word under the cursor, whole or partial |
+| `v`, `V`, `o`, `y`; `yy`, `Y` | Select by character or line, swap ends, copy; copy lines |
+| `i` | Edit the user message or answer under the cursor (elsewhere: back to the prompt) |
+| `u`, `Ctrl+R` | Undo and redo message edits |
+
+Counts work as in Vim (`5j`, `3J`, `2n`, `10G`). The cursor stays 5 rows from the edges, as
+`scrolloff=5` in the vimrc; the wheel still scrolls, and the cursor follows on the next key.
+
+**Search** uses Vim's pattern syntax (`\v`, `\<`, `\{n,m}`, `\zs`, ...) through
+`vim/regexp/`, a vendored copy of [deno-vim-regexp](https://github.com/Milly/deno-vim-regexp)
+(MIT). Case follows `ignorecase` and `smartcase`; `*` and `#` ignore `smartcase`, as in Vim.
+While typing, the cursor previews the first match and every match in view is highlighted
+(`ext.montifier.vim.match`, the current one `ext.montifier.vim.currentMatch`). Esc returns to
+where the search started; Enter with nothing typed repeats the last pattern. Matches are per
+row: a match split by a wrapped line is not found.
+
+**Copy** uses Pi's `copyToClipboard`; frames are left out and shared indentation is removed.
+Over SSH or inside tmux it relies on the terminal accepting OSC 52.
+
+**Editing** (`i`): the composer slot becomes an editor with the message's text. Enter adds a
+line, Esc saves, Ctrl+C cancels. A save appends Pi's own `context_edit` entry to the session:
+every later request sends the new text, while the session file keeps the original. The
+transcript shows the edit, also after a restart or a branch switch. Only text changes; images,
+thinking and tool calls stay. Editing waits until a response finishes. `u` and `Ctrl+R` undo
+and redo edits, up to 100, kept in `<session file>.vim-edits.json`.
+
+Pi internals used: the transcript's scroll view, the message components' entry ids and a user
+message's text, and the session manager's `appendContextEdit`, all in `vim/compat.ts`. If a Pi
+upgrade moves them, Vim mode falls back to a status line saying so, or `i` returns to the
+prompt; it does not break Pi.
+
+A permission prompt that arrives in Vim mode waits: `permission-focus` holds it, and the footer
+says `leave Vim mode to review`. Leaving Vim mode counts as a keystroke: with an empty editor the
+prompt opens at once, with a draft after the usual five seconds. `Ctrl+P` while a prompt is
+already showing does nothing.
+
+## Regular mode
+
+Regular mode writes resumed history into terminal scrollback. For a long session, try
+`pi --tui-mode fullscreen --resume`: Pi's own scroll view follows the end instead of printing
+all those rows into terminal scrollback. This is a one-run choice; the compact sent-message
+layout above is regular-mode only.

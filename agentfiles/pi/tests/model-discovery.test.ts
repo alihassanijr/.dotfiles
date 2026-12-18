@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RefreshModelsContext } from "@earendil-works/pi-ai";
-import { discovery } from "../extensions/model-discovery/discovery.ts";
+import { discovery } from "../extensions/montifier-model-discovery/discovery.ts";
 
 const Config = { discoverModels: true, api: "openai-completions", baseUrl: "https://example.org/v1/" };
 

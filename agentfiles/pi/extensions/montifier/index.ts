@@ -5,7 +5,18 @@ import { extensionColor } from "../../shared/theme.ts";
 import { setComposerFrame } from "./editor.ts";
 import { attachFileReview } from "./file-review.ts";
 import { styleTranscript } from "./prompts.ts";
+import { reportLines } from "./report.ts";
 import { registerVimMode } from "./vim.ts";
+import { MessageEdits, setActiveEdits } from "./vim/edits.ts";
+
+// Every skill Pi offers: each is a `/skill:<name>` command.
+function skillNames(pi: ExtensionAPI): string[] {
+  return pi.getCommands().filter((command) => command.source === "skill")
+    .map((command) => command.name.replace(/^skill:/, ""));
+}
+
+// How long the header's report stays before it is read again.
+const ReportMaxAgeMs = 3000;
 
 const Monticello = [
   "               _i_",
@@ -30,14 +41,30 @@ function drawHeader(width: number, theme: Theme): string[] {
 
 export default function montifier(pi: ExtensionAPI): void {
   registerVimMode(pi);
+  // The header's logo and quick report, again, after anything has changed since startup.
+  pi.registerCommand("info", {
+    description: "Show Montifier's header and the quick report: context, memory, skills, extensions",
+    handler: async (_args, ctx) => {
+      const width = process.stdout.columns || 100;
+      const report = reportLines(ctx.ui.theme, ctx, width, pi.getSettings().packages ?? [],
+        skillNames(pi));
+      ctx.ui.notify([...drawHeader(width, ctx.ui.theme), "", ...report].join("\n"), "info");
+    },
+  });
   let restoreCanvas: (() => void) | undefined;
-  pi.on("session_shutdown", () => restoreCanvas?.());
+  pi.on("session_shutdown", () => {
+    restoreCanvas?.();
+    setActiveEdits(undefined);
+  });
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
+    // Message edits from Vim mode, shown in the transcript of this session.
+    setActiveEdits(new MessageEdits(ctx));
     ctx.ui.setHeader((tui, theme) => {
       let disposed = false;
       let detach: (() => void) | undefined;
       const reviews = attachFileReview(pi, ctx, tui);
+      let report: { width: number; at: number; lines: string[] } | undefined;
       const terminal = tui.terminal;
       // The composer frame in one color and bold, whatever the model or thinking level.
       setComposerFrame((text) => theme.style(text, {
@@ -62,7 +89,17 @@ export default function montifier(pi: ExtensionAPI): void {
         process.once("exit", reset);
       }
       const header = {
-        render: (width: number) => drawHeader(width, theme),
+        // The logo, then the quick report, as /info shows it. The report reads files: keep it
+        // for a few seconds rather than build it every frame.
+        render: (width: number) => {
+          const now = Date.now();
+          if (report?.width !== width || now - report.at > ReportMaxAgeMs) {
+            report = { width, at: now,
+              lines: reportLines(theme, ctx, width, pi.getSettings().packages ?? [],
+                skillNames(pi)) };
+          }
+          return [...drawHeader(width, theme), "", ...report.lines];
+        },
         invalidate() {},
         dispose() {
           disposed = true;

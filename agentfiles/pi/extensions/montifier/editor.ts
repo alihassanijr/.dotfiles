@@ -27,9 +27,27 @@ export function setComposerFrame(style: FrameStyle): void {
 export class MontifierEditor extends CustomEditor {
   private framed = false;
   private bottomRule = "";
+  // Pi's dialogs in the composer slot (permission prompts, Vim mode) save the composer's text
+  // when they open and set it back when they close (interactive-mode.ts:3208,3221). Text set
+  // while one is open, such as what Ctrl+G's external editor returns, would be lost. The text
+  // from when the composer lost focus, and the newer text set since, so the newer one wins.
+  private textAtHide: string | undefined;
+  private hiddenEdit: string | undefined;
 
   constructor(...args: ConstructorParameters<typeof CustomEditor>) {
     super(...args);
+    let isFocused = this.focused;
+    Object.defineProperty(this, "focused", {
+      configurable: true,
+      enumerable: true,
+      get: () => isFocused,
+      set: (value: boolean) => {
+        if (isFocused && !value && this.hiddenEdit === undefined) {
+          this.textAtHide = this.getExpandedText();
+        }
+        isFocused = value;
+      },
+    });
     // Pi assigns borderColor on every thinking-level or bash-mode change. Keep its latest value
     // only for when Montifier sets no frame style.
     let assigned = this.borderColor;
@@ -39,6 +57,31 @@ export class MontifierEditor extends CustomEditor {
       get: () => frameStyle() ?? assigned,
       set: (value: (text: string) => string) => { assigned = value; },
     });
+  }
+
+  override setText(text: string): void {
+    let next = text;
+    if (this.hiddenEdit !== undefined && text === this.textAtHide) {
+      // A dialog closing puts back the text from before it opened: keep the newer one. Another
+      // dialog may still be open and do the same, so forget it only once back in focus.
+      next = this.hiddenEdit;
+      if (this.focused) this.forgetHiddenEdit();
+    } else if (!this.focused) {
+      this.hiddenEdit = text === this.textAtHide ? undefined : text;
+    } else {
+      this.forgetHiddenEdit();
+    }
+    super.setText(next);
+  }
+
+  override handleInput(data: string): void {
+    this.forgetHiddenEdit();
+    super.handleInput(data);
+  }
+
+  private forgetHiddenEdit(): void {
+    this.textAtHide = undefined;
+    this.hiddenEdit = undefined;
   }
 
   protected editorWidth(width: number): number { return width < 12 ? width : width - 2 * Side; }

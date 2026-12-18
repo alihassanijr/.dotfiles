@@ -4,5 +4,7 @@
   "app.model.cycleBackward": [],
   "app.thinking.cycle": [],
   "tui.altScreen.pageUp": ["pageUp", "ctrl+b"],
-  "tui.altScreen.pageDown": ["pageDown", "ctrl+f"]
+  "tui.altScreen.pageDown": ["pageDown", "ctrl+f"],
+  "app.models.toggleProvider": [],
+  "app.session.togglePath": []
 }

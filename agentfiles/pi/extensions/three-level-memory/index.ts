@@ -28,6 +28,7 @@ import {
   type ExtensionContext,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
+import { memoryLines } from "../../shared/memory-report.ts";
 import { expandHome } from "../../shared/paths.ts";
 import { type AutoSkill, branchUses, readAutoSkills, readSkill, skillRequest } from "./skills.ts";
 import {
@@ -463,6 +464,12 @@ export default function memory(pi: ExtensionAPI): void {
   let pins: string[] = [];
   let section = "";
   let loadDetails: string[] = [];
+  // Montifier's startup report and /info read what loaded here; extensions load separately, so
+  // through a process-wide slot.
+  (globalThis as Record<symbol, unknown>)[Symbol.for("three-level-memory.report")] = () => ({
+    loadDetails: [...loadDetails],
+    skills: skills.filter((skill) => skill.enabled).map((skill) => skill.config.name),
+  });
   let skills: LoadedSkill[] = [];
   // The file each write or edit call in flight targets, by tool call.
   const pendingWrites = new Map<string, string>();
@@ -514,7 +521,8 @@ export default function memory(pi: ExtensionAPI): void {
 
   const announce = (ctx: ExtensionContext, what: string): void => {
     const notice = `${what}. Active: ${projects.join(" ") || "none"} (applies from the next request)`;
-    ctx.ui.notify([notice, ...loadDetails].join("\n"), "info");
+    // The same lines as Montifier's startup report.
+    ctx.ui.notify([notice, ...memoryLines(ctx.ui.theme, loadDetails)].join("\n"), "info");
   };
 
   // Distinct project names, never `none`, or an error and nothing.

@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { relocateOutput } from "../extensions/scratch/output.ts";
+import { relocateOutput } from "../extensions/montifier-scratch-space/output.ts";
 import { workspaceScratch } from "../shared/scratch.ts";
 
 const Session = "original";
