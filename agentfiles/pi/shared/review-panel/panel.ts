@@ -93,7 +93,10 @@ interface Frame {
   title?: string;
   footer?: string;
   // Rows inside the side borders, at most width - 2 cells each, painted by `paint` if at all.
+  // Without side borders, at most width cells.
   rows: readonly string[];
+  // False draws the top and bottom border only, so lines copied from the box carry no border.
+  sides?: boolean;
 }
 
 // The background a row was painted with, if any: `paint` puts it first.
@@ -102,10 +105,10 @@ const LeadingBackground = /^\x1b\[48;[0-9;]+m/;
 // The one box Montifier draws: rounded corners, side borders, labels set into the top and
 // bottom border, all on the canvas. A row painted with a background lends it to the border cells
 // beside it, so no canvas shows between the border and a code block. A box with nothing inside
-// shows its title inside instead.
-export function frame(theme: Theme, { width, border, bold = false, title, footer, rows }: Frame):
-  string[] {
-  const inner = Math.max(0, width - 2);
+// shows its title inside instead. Without sides, the box is two plain rules above and below.
+export function frame(theme: Theme,
+  { width, border, bold = false, title, footer, rows, sides = true }: Frame): string[] {
+  const inner = Math.max(0, sides ? width - 2 : width);
   const edge = (text: string) => theme.style(text, { fg: border, bold });
   let label = title;
   let body = rows;
@@ -120,15 +123,15 @@ export function frame(theme: Theme, { width, border, bold = false, title, footer
       edge("─".repeat(Math.max(0, inner - used))) + edge(right);
   };
   return [
-    rule("╭", label, "╮"),
+    rule(sides ? "╭" : "", label, sides ? "╮" : ""),
     ...body.map((row) => {
       const bg = LeadingBackground.exec(row)?.[0];
-      const side = bg ? paint(edge("│"), bg) : edge("│");
+      const side = !sides ? "" : bg ? paint(edge("│"), bg) : edge("│");
       const missing = Math.max(0, inner - visibleWidth(row));
       const pad = !missing ? "" : bg ? paint(" ".repeat(missing), bg) : " ".repeat(missing);
       return side + row + pad + side;
     }),
-    rule("╰", footer, "╯"),
+    rule(sides ? "╰" : "", footer, sides ? "╯" : ""),
   ];
 }
 
@@ -143,7 +146,7 @@ interface Panel {
   hint: string;
   // Shown on the position rule even when the body fits, unlike `hint`.
   note?: string;
-  // Keep the title line and rule only; the scroll position survives for the restore.
+  // One line in a box of its own; the scroll position survives for the restore.
   minimized?: boolean;
 }
 
@@ -173,7 +176,8 @@ export function reviewRows(theme: Theme, view: ReviewWindow, width: number, heig
   const noted = note ? ` · ${note}` : "";
   const box = { width, border: accent, bold: hidden, title: label };
   if (minimized) {
-    return frame(theme, { ...box, footer: tint(`${body.length} lines hidden${noted}`), rows: [] });
+    const message = truncateToWidth(tint(` outstanding change hidden${noted}`), inner);
+    return frame(theme, { width, border: accent, bold: hidden, rows: [message] });
   }
 
   const end = view.top + view.visible;

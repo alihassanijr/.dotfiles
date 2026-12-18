@@ -5,7 +5,7 @@ import { FocusQueue, type FocusRequest, type FocusVerdict } from "./queue.ts";
 
 const Name = "permission-focus";
 const Sequence = "\\r";
-// Session service published by @gotgenes/pi-permission-system 51.1.0. The extensions need
+// Session service published by @gotgenes/pi-permission-system 53.0.0. The extensions need
 // not resolve each other's npm dependencies from their independently symlinked directories.
 const Services = Symbol.for("@gotgenes/pi-permission-system:session-services");
 interface PermissionService {
@@ -14,9 +14,17 @@ interface PermissionService {
 
 export default function permissionFocus(pi: ExtensionAPI): void {
   let session: ReturnType<typeof startSession> | undefined;
+  // Montifier's Vim mode replaces the composer, and a dialog opening there gets no keys. Asks
+  // stay held while it is open, as if the user were typing.
+  let vimMode = false;
   pi.on("session_start", (_event, ctx) => {
     session = startSession(ctx);
     session.attach(); // The engine may already have emitted ready in its session_start handler.
+    if (vimMode) session.vimMode(true);
+  });
+  pi.events.on("montifier:vim-mode", (data) => {
+    vimMode = (data as { open?: unknown } | null)?.open === true;
+    session?.vimMode(vimMode);
   });
   pi.events.on("permissions:ready", (data) => {
     if (session && session.id === (data as { sessionId?: string } | null)?.sessionId) session.attach();
@@ -55,6 +63,7 @@ function startSession(ctx: ExtensionContext) {
   const id = ctx.sessionManager.getSessionId();
   const interactive = ctx.mode === "tui";
   let reviewing = false;
+  let inVimMode = false;
   let leader: { draft: string } | undefined;
   const queue = new FocusQueue((count, holding, unfinished) => {
     reviewing = count > 0 && !holding;
@@ -64,7 +73,7 @@ function startSession(ctx: ExtensionContext) {
       return;
     }
     const parts = count ? [`${count} permission${count === 1 ? "" : "s"} pending`] : [];
-    if (holding) parts.push(`${Sequence} to review`);
+    if (holding) parts.push(inVimMode ? "leave Vim mode to review" : `${Sequence} to review`);
     else if (count) parts.push("reviewing");
     if (unfinished) parts.push(`${unfinished} batch call${unfinished === 1 ? "" : "s"} unfinished`);
     ctx.ui.setStatus(Name, parts.join(" · "));
@@ -96,6 +105,13 @@ function startSession(ctx: ExtensionContext) {
   return {
     id,
     queue,
+    vimMode(open: boolean) {
+      inVimMode = open;
+      if (open) return queue.pause();
+      queue.unpause();
+      // As with an idle, empty editor, held asks open at once; a draft gets the usual delay.
+      if (ctx.ui.getEditorText() === "") queue.review();
+    },
     attach() {
       if (detach) return;
       const services = (globalThis as Record<symbol, unknown>)[Services];

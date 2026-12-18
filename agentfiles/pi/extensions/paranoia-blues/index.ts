@@ -3,7 +3,6 @@
 // No npm dependencies: pi supplies its own API package, the rest is Node built-ins.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { registerGrants } from "./grants.ts";
 import { registerModes } from "./modes.ts";
 import { registerVeto } from "./veto.ts";
 
@@ -12,5 +11,4 @@ export default function paranoiaBlues(pi: ExtensionAPI): void {
   // modules only register here and do their work later, inside their own handlers.
   registerVeto(pi);
   registerModes(pi);
-  registerGrants(pi);
 }

@@ -17,8 +17,8 @@
 //
 // Index format (MEMORY.md): lines above the first heading are ignored (they hold another
 // agent's scope rules), then `# Heading` sections of `- [Title](relative/path.md) hook` lines.
-// Entries under a heading containing "ALWAYS READ" are inlined in full; the rest are listed with
-// their path and read on demand.
+// Entries under a heading that reads exactly "ALWAYS READ" (any case) are inlined in full; the
+// rest are listed with their path and read on demand.
 
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -47,6 +47,8 @@ const PinsName = "pinned-projects.json";
 const InlineBudgetBytes = 48 * 1024;
 // Largest MEMORY.md read. An index this big is a mistake, not memory.
 const MaxIndexBytes = 256 * 1024;
+// Closing tags of the blocks a note is inlined in. A note holding one would end its block early.
+const ClosingTag = /<\/\s*(?:memory_file|user_memory)\b/i;
 
 // Machine-local memory directory of one working directory.
 function pathMemoryDir(cwd: string): string {
@@ -110,16 +112,19 @@ function confined(file: string, bases: readonly string[]): MemoryFile | string {
 }
 
 // Never read a file that cannot fit the remaining budget.
-function readWithin(file: MemoryFile, budget: Budget): string | undefined {
-  if (file.size > budget.remaining) return undefined;
+// The note's text, or why it is not inlined.
+function readWithin(file: MemoryFile, budget: Budget): string | { reason: string } {
+  const overBudget = { reason: "over the inline budget" };
+  if (file.size > budget.remaining) return overBudget;
   let text: string;
   try {
     text = fs.readFileSync(file.real, "utf-8");
-  } catch {
-    return undefined;
+  } catch (error) {
+    return { reason: `cannot read (${(error as NodeJS.ErrnoException).code})` };
   }
   const size = Buffer.byteLength(text);
-  if (size > budget.remaining) return undefined;
+  if (size > budget.remaining) return overBudget;
+  if (ClosingTag.test(text)) return { reason: "holds a closing memory tag" };
   budget.remaining -= size;
   return text.trim();
 }
@@ -149,16 +154,27 @@ function renderIndex(rootDir: string, budget: Budget): { text?: string; status: 
   let alwaysRead = false;
   let entryCount = 0;
   let skipped = 0;
+  let notInlined = 0;
 
   for (const line of indexText.split("\n")) {
+    // A closing memory tag in the index itself would end the prompt section early: such a line
+    // is replaced by a marker, and a heading holding one inlines nothing below it.
+    const tagged = ClosingTag.test(line);
     const heading = HeadingLine.exec(line);
     if (heading) {
       seenHeading = true;
-      alwaysRead = /always read/i.test(heading[1]);
-      listed.push(line);
+      // Exact, so a heading such as "Not always read" does not inline its entries.
+      alwaysRead = !tagged && heading[1].trim().toLowerCase() === "always read";
+      listed.push(tagged ? "# [heading not loaded: holds a closing memory tag]" : line);
+      if (tagged) skipped += 1;
       continue;
     }
     if (!seenHeading) continue;
+    if (tagged) {
+      listed.push("[line not loaded: holds a closing memory tag]");
+      skipped += 1;
+      continue;
+    }
 
     const entry = EntryLine.exec(line);
     if (!entry) {
@@ -175,19 +191,25 @@ function renderIndex(rootDir: string, budget: Budget): { text?: string; status: 
       skipped += 1;
       continue;
     }
-    listed.push(`- ${title} (${filePath}) ${hook}`.trimEnd());
-    if (alwaysRead && typeof file !== "string") {
-      const body = readWithin(file, budget);
-      if (body !== undefined) {
+    let note = hook;
+    if (alwaysRead) {
+      const body = typeof file === "string" ? { reason: file } : readWithin(file, budget);
+      if (typeof body === "string") {
         inlined.push(`<memory_file path="${filePath}">\n${body}\n</memory_file>`);
+      } else {
+        // Still ALWAYS READ: the marker tells the model to read the file itself.
+        note = `${hook} [not inlined: ${body.reason}; read the file]`.trim();
+        notInlined += 1;
       }
     }
+    listed.push(`- ${title} (${filePath}) ${note}`.trimEnd());
   }
 
   if (entryCount === 0) return { status: "no indexed entries" };
   return {
     text: [listed.join("\n").trim(), ...inlined].join("\n\n"),
     status: `${entryCount} indexed, ${inlined.length} inlined` +
+      (notInlined ? `, ${notInlined} not inlined` : "") +
       (skipped ? `, ${skipped} skipped` : ""),
   };
 }

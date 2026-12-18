@@ -25,6 +25,9 @@ export class FocusQueue {
   private lastInput?: number;
   private reviewTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
+  // Set while the composer is replaced by a view that cannot take a dialog (Montifier's Vim
+  // mode): every new ask is held, a released batch's too, and nothing is released.
+  private paused = false;
 
   constructor(report: (count: number, holding: boolean, unfinished: number) => void) {
     this.report = report;
@@ -42,6 +45,19 @@ export class FocusQueue {
   noteInput(): void {
     this.lastInput = Date.now();
     if (this.waitingForReview) this.scheduleReview(IdleReviewMs);
+  }
+
+  pause(): void {
+    this.paused = true;
+    this.publish();
+  }
+
+  // Ends a pause as a keystroke would: the usual idle rule then decides when held asks open.
+  unpause(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    this.noteInput();
+    this.publish();
   }
 
   private scheduleReview(delayMs: number): void {
@@ -86,8 +102,8 @@ export class FocusQueue {
       this.lastInput !== undefined && idleMs < RecentInputMs;
     const covered = this.batchReleased && this.batchCalls.has(request.toolCallId ?? "");
     // A released batch can momentarily have no asks. An unrelated call gets no such release.
-    const hold = !covered && (this.waitingForReview ||
-      (composing && (!this.pending.size || this.batchReleased)));
+    const hold = this.paused || (!covered && (this.waitingForReview ||
+      (composing && (!this.pending.size || this.batchReleased))));
     const entry: PendingRequest = { toolCallId: request.toolCallId };
     this.pending.set(request.requestId, entry);
     if (!hold) {
@@ -110,7 +126,8 @@ export class FocusQueue {
 
   // Release the whole batch in arrival order. Only the engine's decision removes a live ask.
   review(): void {
-    if (!this.waitingForReview) return;
+    // Paused, a due review waits for unpause, which starts the clock again.
+    if (!this.waitingForReview || this.paused) return;
     this.cancelTimer();
     for (const entry of this.pending.values()) {
       if (!entry.resume) continue;

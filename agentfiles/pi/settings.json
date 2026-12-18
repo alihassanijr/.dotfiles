@@ -1,7 +1,7 @@
 {
   "$schema": "https://pi.dev/schemas/settings.schema.json",
   "packages": [
-    "npm:@gotgenes/pi-permission-system@51.1.0",
+    "npm:@gotgenes/pi-permission-system@53.0.0",
     "npm:@kvidzibo/pi-web-access@0.3.0",
     {
       "source": "git:github.com/justmytwospence/pi-plugins@d5602676289a65474a8fcf26852bbd485eb42961",
@@ -30,7 +30,7 @@
   "enableAnalytics": false,
   "lastChangelogVersion": "1.10.0",
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:@gotgenes/pi-permission-system@51.1.0\",\"scope\":\"user\"}": "51.1.0"
+    "{\"source\":\"npm:@gotgenes/pi-permission-system@53.0.0\",\"scope\":\"user\"}": "53.0.0"
   },
   "extensions": [
     "-builtin:codemode"

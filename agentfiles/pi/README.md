@@ -25,7 +25,7 @@ Nothing here has been run or type-checked yet. Do the first-run checks below bef
 | `extensions/footer/` | `extensions/footer/` (one-line Powerline-style status bar) |
 | `extensions/montifier/` | `extensions/montifier/` (Monticello header, compact prompt panels and composer frame) |
 | [`extensions/prefix-history/`](extensions/prefix-history/README.md) | `extensions/prefix-history/` (Up/Down recall by typed prefix) |
-| [`extensions/session-branch/`](extensions/session-branch/README.md) | `extensions/session-branch/` (`/branch NAME`: standalone copy of this session) |
+| [`extensions/session-manager/`](extensions/session-manager/README.md) | `extensions/session-manager/` (`/branch NAME`, `/copy-session PATH`: standalone copies of this session) |
 | `themes/monty.json` | `themes/monty.json` (OG Blue / OG Red on the Vim GitHub Dark palette) |
 | `skills/tmnt/` | `skills/tmnt/` |
 | `skills/move-to-dotfiles/` | `skills/move-to-dotfiles/` (move a local project memory or skill into a named dotfiles repo) |

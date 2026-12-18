@@ -175,9 +175,13 @@ function toolRenderer(item: ToolExecutionComponent, theme: Theme,
     const framed = theme.name === "monty" && width >= 12;
     const source = native.call(item, framed ? width - 2 : width);
     const reviewing = callId !== undefined && reviews.isReviewing(callId);
+    // A file call with no result yet is still waiting or running. While the review panel is
+    // open, all of them shrink, the one under review included.
+    const folded = callId !== undefined && reviews.isOpen() &&
+      Reflect.get(item, "result") === undefined;
     const focus = callId ? reviews.focus(callId) : undefined;
     const broken = failed();
-    const key = [width, reviewing, focus?.created, focus?.hidden, broken].join(":");
+    const key = [width, reviewing, folded, focus?.created, focus?.hidden, broken].join(":");
     if (cached?.source === source && cached.key === key) {
       rowMap = cached.map;
       return cached.rows;
@@ -186,15 +190,17 @@ function toolRenderer(item: ToolExecutionComponent, theme: Theme,
     let map: (number | undefined)[] | undefined;
     try {
       if (!framed) {
-        rows = reviewing ? collapseHeader(source, theme) :
+        rows = reviewing || folded ? collapseHeader(source, theme) :
           tool === "edit" ? highlightEdit(source, item, theme, filePath()) : source;
       } else {
-        // Under review the panel shows the body; the box here keeps only its header.
-        const lit = tool === "edit" && !reviewing ?
+        // Under review the panel shows the body; the box here keeps only its header, marked
+        // minimized, as does every other shrunk call.
+        const shrunk = reviewing || folded;
+        const lit = tool === "edit" && !shrunk ?
           highlightEdit(source, item, theme, filePath()) : source;
         const shaded = shade(lit, theme, broken, FileTools.has(tool));
         const parts = split(shaded, theme);
-        const body = reviewing ? [] : parts.body;
+        const body = shrunk ? [] : parts.body;
         const color = focus ? frameColor(theme, focus.created, focus.hidden) : undefined;
         const border = color ?? (broken ?
           extensionColor(theme, "montifier.tool.failedBorder", "error") :
@@ -203,6 +209,7 @@ function toolRenderer(item: ToolExecutionComponent, theme: Theme,
         const spacerRows = shaded.slice(0, parts.spacer);
         rows = [...spacerRows, ...frame(theme, {
           width, border, bold: focus?.hidden ?? false, title: title || undefined,
+          footer: shrunk ? theme.style("minimized", { fg: border }) : undefined,
           rows: body.map((index) => shaded[index]),
         })];
         map = [...spacerRows.map((_, index) => index), parts.header, ...body, undefined];
@@ -282,11 +289,14 @@ function userRenderer(item: UserMessageComponent, theme: Theme): Component["rend
   };
 }
 
-// An agent message: each thinking run in a box titled Thinking, each answer in a box without a
-// title, on the canvas. Pi's spacers stay between them as gaps.
+// An agent message: each thinking run in a box titled Thinking, each answer between a rule above
+// and below, without a title or side borders, so copied lines carry no border. All on the
+// canvas. Pi's spacers stay between them as gaps.
 function assistantRenderer(item: AssistantMessageComponent, theme: Theme): Component["render"] {
   const native = item.render;
-  interface Block { child: Component; top: number; height: number; boxed: boolean; start: number }
+  interface Block {
+    child: Component; top: number; height: number; boxed: boolean; sides: boolean; start: number;
+  }
   let layout: Block[] = [];
   let cached: {
     width: number; parts: (readonly string[])[]; rows: readonly string[]; layout: Block[];
@@ -299,7 +309,9 @@ function assistantRenderer(item: AssistantMessageComponent, theme: Theme): Compo
       return native.call(item, width);
     }
     const children = content.children;
-    const parts = children.map((child) => child.render(child instanceof Spacer ? width : width - 2));
+    // Only thinking runs have side borders; answers and spacers get the full width.
+    const parts = children.map((child) =>
+      child.render(child instanceof MouseRegion ? width - 2 : width));
     if (cached?.width === width && cached.parts.length === parts.length &&
         cached.parts.every((part, index) => part === parts[index])) {
       layout = cached.layout;
@@ -313,7 +325,7 @@ function assistantRenderer(item: AssistantMessageComponent, theme: Theme): Compo
         const top = rows.length;
         if (child instanceof Spacer || !part.length) {
           rows.push(...part);
-          blocks.push({ child, top, height: part.length, boxed: false, start: 0 });
+          blocks.push({ child, top, height: part.length, boxed: false, sides: false, start: 0 });
           return;
         }
         const thinking = child instanceof MouseRegion;
@@ -321,9 +333,11 @@ function assistantRenderer(item: AssistantMessageComponent, theme: Theme): Compo
           thinking ? "montifier.thinking.border" : "montifier.assistant.border", "customMessageLabel");
         const title = thinking ? theme.style("Thinking", { fg: border, bold: true }) : undefined;
         const body = messageRows(thinking ? part.map(withoutItalics) : part, theme);
-        const boxed = frame(theme, { width, border, title, rows: body.rows });
+        const boxed = frame(theme, { width, border, title, rows: body.rows, sides: thinking });
         rows.push(...boxed);
-        blocks.push({ child, top, height: boxed.length, boxed: true, start: body.start });
+        blocks.push({
+          child, top, height: boxed.length, boxed: true, sides: thinking, start: body.start,
+        });
       });
       if (rows.length && !Reflect.get(item, "hasToolCalls")) {
         rows[0] = ZoneStart + rows[0];
@@ -347,9 +361,12 @@ function assistantRenderer(item: AssistantMessageComponent, theme: Theme): Compo
     if (!block?.child.handleMouse) return undefined;
     if (!block.boxed) return block.child.handleMouse({ ...event, y: event.y - block.top });
     const y = event.y - block.top - 1;
-    if (y < 0 || y >= block.height - 2 || event.x < 1 || event.x >= event.width - 1) return undefined;
-    return block.child.handleMouse({ ...event, x: event.x - 1, y: y + block.start,
-      width: event.width - 2 });
+    const inset = block.sides ? 1 : 0;
+    if (y < 0 || y >= block.height - 2 || event.x < inset || event.x >= event.width - inset) {
+      return undefined;
+    }
+    return block.child.handleMouse({ ...event, x: event.x - inset, y: y + block.start,
+      width: event.width - 2 * inset });
   };
   return render;
 }

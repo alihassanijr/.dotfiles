@@ -57,14 +57,15 @@ function vimMode(tui: TUI, theme: Theme, key: KeyId, done: () => void) {
         theme.style(" VIM MODE ", { fg: ink, bg: paper, bold: true }) +
         theme.style(RightCap, { fg: paper });
       const keys = scroller ? "j/k line · Ctrl+F/B page · gg/G ends · " : "scrolling needs fullscreen · ";
-      const hint = theme.fg("muted", `  ${keys}i, Esc or ${key}: back to the prompt`);
+      const hint = theme.fg("muted", `  ${keys}i, q, Esc or ${key}: back to the prompt`);
       return ["", truncateToWidth(`  ${pill}${hint}`, width), ""];
     },
     handleInput(data: string): void {
       if (isKeyRelease(data)) return;
       const ended = prefix;
       prefix = false;
-      if (matchesKey(data, key) || matchesKey(data, "i") || matchesKey(data, "escape")) {
+      if (matchesKey(data, key) || matchesKey(data, "i") || matchesKey(data, "q") ||
+          matchesKey(data, "escape")) {
         restore();
         return done();
       }
@@ -93,11 +94,14 @@ export function registerVimMode(pi: ExtensionAPI): void {
     handler: async (ctx) => {
       if (open || ctx.mode !== "tui") return;
       open = true;
+      // permission-focus holds new permission dialogs until Vim mode closes.
+      pi.events.emit("montifier:vim-mode", { open: true });
       try {
         await ctx.ui.custom<void>((tui, theme, _keys, done) =>
           vimMode(tui, theme, key, () => done()), { overlay: false });
       } finally {
         open = false;
+        pi.events.emit("montifier:vim-mode", { open: false });
       }
     },
   });

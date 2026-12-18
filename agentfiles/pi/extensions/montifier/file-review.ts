@@ -73,7 +73,7 @@ function renderReviewPanel(source: ReviewSource, theme: Theme, width: number, he
     ...state.label,
     body: lines.slice(start, end),
     hint: "j/k line · Ctrl+F/Ctrl+B page · gg/G ends",
-    note: state.minimized ? "j/k chat · zR show" : "zM hide",
+    note: state.minimized ? "zR show" : "zM hide",
     minimized: state.minimized,
   });
 }
@@ -219,11 +219,13 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
     }
     if (matchesKey(data, "z")) {
       folding = true;
-      return;
+      return state.minimized ? { consume: true } : undefined;
     }
     // While the panel is open, j/k move it by a line, Ctrl+F/B by a page and gg/G to either
     // end; the dialog keeps the arrows and its letter keys. Minimized, j/k and gg/G move the
     // transcript instead (fullscreen only) and Ctrl+F/B reach Pi's own transcript paging.
+    // The dialog is hidden then and gets no keys, so nothing is approved or refused out of
+    // sight. Ctrl combinations still pass, so Ctrl+C keeps working.
     if (!state.visible) return;
     const ended = ending;
     ending = false;
@@ -232,15 +234,15 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
     const bottom = key === "G" || key === "shift+g";
     if (!top && matchesKey(data, "g")) {
       ending = true;
-      return;
+      return state.minimized ? { consume: true } : undefined;
     }
     if (state.minimized) {
-      if (!(tui instanceof TuiAltScreen)) return;
-      if (matchesKey(data, "j")) tui.scrollBy(1);
-      else if (matchesKey(data, "k")) tui.scrollBy(-1);
-      else if (top) tui.scrollToTop();
-      else if (bottom) tui.scrollToBottom();
-      else return;
+      const screen = tui instanceof TuiAltScreen ? tui : undefined;
+      if (screen && matchesKey(data, "j")) screen.scrollBy(1);
+      else if (screen && matchesKey(data, "k")) screen.scrollBy(-1);
+      else if (screen && top) screen.scrollToTop();
+      else if (screen && bottom) screen.scrollToBottom();
+      else if (parseKey(data)?.startsWith("ctrl+")) return;
       return { consume: true };
     }
     if (matchesKey(data, "ctrl+f")) state.view.page(1);
@@ -270,7 +272,9 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
         const lines = render.call(composer, width);
         typing = lines.some((line) => line.includes(CURSOR_MARKER));
         for (const child of composer.children) capture(child);
-        return lines;
+        // Minimized, the dialog steps aside for the transcript; zR brings it back. Never while
+        // the panel draws nothing: its minimized bar is the only sign a prompt is waiting.
+        return active?.minimized && !active.renderedEmpty && !typing ? [] : lines;
       };
       composer.render = watched;
       watching = true;
@@ -287,6 +291,10 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
     },
     isReviewing(toolCallId: string): boolean {
       return active?.toolCallId === toolCallId && !active.minimized && !active.renderedEmpty;
+    },
+    // While the panel is open, every pending edit and write call shrinks in the transcript.
+    isOpen(): boolean {
+      return !!active && !active.minimized && !active.renderedEmpty;
     },
     dispose() {
       input();

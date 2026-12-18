@@ -165,3 +165,25 @@ test("abort and tool termination deny held asks without releasing a sibling", as
   assert.equal((await second).kind, "deny");
   assert.equal(queue.waitingForReview, false);
 });
+
+test("a pause holds even a released batch's asks; unpause restarts the idle clock", async (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const queue = new FocusQueue(() => {});
+  queue.beginBatch(["A", "B"]);
+  queue.noteInput();
+  const first = queue.enter({ requestId: "first", toolCallId: "A" }, false);
+  queue.review();
+  assert.equal((await first).kind, "defer");
+  queue.pause();
+  const second = queue.enter({ requestId: "second", toolCallId: "B" }, false);
+  ctx.mock.timers.tick(60_000);
+  queue.review();
+  assert.equal(queue.waitingForReview, true);
+  queue.unpause();
+  ctx.mock.timers.tick(4_999);
+  assert.equal(queue.waitingForReview, true);
+  ctx.mock.timers.tick(1);
+  assert.equal(queue.waitingForReview, false);
+  assert.equal((await second).kind, "defer");
+  queue.close();
+});

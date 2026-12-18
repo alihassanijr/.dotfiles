@@ -8,11 +8,10 @@
 //
 //   manual     every ask goes to the user.
 //   auto-edit  edit and write inside the project run, except under a dot-directory of home
-//              (a dotfiles repo, Pi's own files); everything else goes to the user.
+//              (a dotfiles repo, Pi's own files) and files that run code or set policy
+//              (.git, .pi, .envrc, .vscode); everything else goes to the user.
 //   auto-run   auto-edit, web lookups, selected MCP server tools, and plain catch-all shell units.
 //              A command a named rule asked about (`git *`, ...) still goes to the user.
-//
-// All modes reuse a scratch directory grant for the matching file tool's blanket ask.
 //
 // Set with `pi --perm <mode>` or `/perm <mode>`, or cycled with Shift+Tab; default manual. Per
 // session, in memory.
@@ -22,15 +21,12 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import {
-  type ExtensionAPI, type ExtensionContext, getAgentDir,
-} from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { expandHome } from "../../shared/paths.ts";
-import { isScratchFile } from "../../shared/scratch.ts";
 
 type Mode = "manual" | "auto-edit" | "auto-run";
 
-// The slice of the engine's types used here (its dist/public.d.ts, version 51.1.0).
+// The slice of the engine's types used here (its dist/public.d.ts, version 53.0.0).
 interface AskingUnit {
   command: string;
   matchedPattern?: string;
@@ -79,6 +75,10 @@ const Modes: readonly Mode[] = ["manual", "auto-edit", "auto-run"];
 const FlagName = "perm";
 const ReviewerName = "paranoia-blues";
 const EditSurfaces = new Set(["edit", "write"]);
+// Inside a project, files and directories that run code later or set policy: git hooks and
+// config, project-local Pi extensions and permission rules, direnv, editor tasks. An edit with
+// one of these names anywhere in its path always goes to the user.
+const SensitiveNames = new Set([".git", ".pi", ".envrc", ".vscode"]);
 const WebTools = new Set(["web_search", "fetch_content", "get_search_content"]);
 const McpToolsFlag = "auto-run-mcp-tools";
 const CatchAll = "*";
@@ -136,26 +136,9 @@ function isProjectEdit(details: AskDetails, cwd: string): boolean {
   // An edit under a dot-directory of home always goes to the user, even inside the project.
   const fromHome = path.relative(home, target);
   if (isInside(target, home) && fromHome.split(path.sep)[0]?.startsWith(".")) return false;
-  return isInside(target, projectRoot);
-}
-
-// The engine still decides the path and external-directory gates. Only answer the separate
-// edit/write question after the user granted scratch writes for this session.
-function isGrantedScratchEdit(details: AskDetails, query: PermissionQuery, pi: ExtensionAPI,
-  cwd: string, sessionId: string): boolean {
-  const name = details.toolName;
-  const target = details.accessIntent?.boundaryValue;
-  if (!target || !name || !EditSurfaces.has(name) || details.accessIntent?.surface !== name ||
-      details.forwarding || details.ruleFloor || details.origin?.layer !== "config" ||
-      details.origin.scope !== "global" || details.payload?.request.matchedPattern !== CatchAll) {
-    return false;
-  }
-  const agent = details.agentName ?? undefined;
-  const grant = query.checkPermission("external_directory_write", target, agent);
-  if (grant.source !== "session" || grant.state !== "allow" || grant.ruleFloor) return false;
-  const origin = pi.getAllTools().find((tool) => tool.name === name)?.sourceInfo;
-  return origin?.source === "builtin" && origin.path === `builtin:${name}` &&
-    isScratchFile(getAgentDir(), cwd, sessionId, target);
+  if (!isInside(target, projectRoot)) return false;
+  const parts = path.relative(projectRoot, target).split(path.sep);
+  return !parts.some((part) => SensitiveNames.has(part));
 }
 
 // A shell command the rulebook asked about only through its catch-all, with nothing that hides
@@ -193,15 +176,15 @@ function isAutoRunNetworkTool(
 
 function review(
   details: AskDetails,
-  query: PermissionQuery,
   mode: Mode,
   cwd: string,
-  sessionId: string,
   pi: ExtensionAPI,
   mcpTools: ReadonlySet<string>,
 ): Verdict {
+  // TODO(subagents): a forwarded ask comes from a subagent with its own working directory, but
+  // isProjectEdit and the shell check below judge it against this session's. Defer every
+  // forwarded ask before installing a subagent extension; Pi has none built in.
   if (mode !== "manual" && isProjectEdit(details, cwd)) return { kind: "allow" };
-  if (isGrantedScratchEdit(details, query, pi, cwd, sessionId)) return { kind: "allow" };
   if (mode !== "auto-run") return { kind: "defer" };
   if (isAutoRunNetworkTool(details, pi, mcpTools)) return { kind: "allow" };
   if (details.accessIntent?.surface !== "bash") return { kind: "defer" };
@@ -223,11 +206,15 @@ export function registerModes(pi: ExtensionAPI): void {
   const mcpTools = new Set<string>();
   let cwd = process.cwd();
   let detach: (() => void) | undefined;
+  // Redraws the footer block once the engine has taken the reviewer.
+  let refresh: (() => void) | undefined;
 
   const showMode = (ctx: ExtensionContext): void => {
     if (!ctx.hasUI) return;
-    // The footer owns the block and the transition into the next visible segment.
-    ctx.ui.setStatus(FlagName, mode.toUpperCase());
+    // The footer owns the block and the transition into the next visible segment. Without the
+    // engine's chain an automatic mode does nothing and every ask goes to the user: say so.
+    const label = mode.toUpperCase();
+    ctx.ui.setStatus(FlagName, detach || mode === "manual" ? label : `${label} (OFF)`);
   };
 
   // Free only while keybindings.json unbinds `app.thinking.cycle`; pi skips the shortcut otherwise.
@@ -255,6 +242,7 @@ export function registerModes(pi: ExtensionAPI): void {
     const requested = pi.getFlag(FlagName);
     mode = isMode(requested) ? requested : "manual";
     cwd = ctx.cwd;
+    refresh = () => showMode(ctx);
     mcpTools.clear();
     const selected = pi.getFlag(McpToolsFlag);
     if (typeof selected === "string") {
@@ -264,13 +252,15 @@ export function registerModes(pi: ExtensionAPI): void {
   });
 
   // The engine announces itself at session start and again before the first turn.
+  // TODO(subagents): every session in the process announces itself here, an in-process
+  // subagent's too. Attach only when sessionId is this session's, as permission-focus does.
   pi.events.on(EngineReady, (data) => {
     const sessionId = (data as { sessionId?: string | null } | undefined)?.sessionId;
     if (detach || !sessionId) return;
     try {
-      detach = engineService(sessionId)?.registerAuthorizer(ReviewerName, async (details, query) => {
+      detach = engineService(sessionId)?.registerAuthorizer(ReviewerName, async (details) => {
         try {
-          return review(details, query, mode, cwd, sessionId, pi, mcpTools);
+          return review(details, mode, cwd, pi, mcpTools);
         } catch {
           // In doubt, the user decides.
           return { kind: "defer" };
@@ -280,11 +270,13 @@ export function registerModes(pi: ExtensionAPI): void {
       // Not attached: every ask goes to the user, which is manual mode.
       detach = undefined;
     }
+    refresh?.();
   });
 
   pi.on("session_shutdown", () => {
     detach?.();
     detach = undefined;
+    refresh = undefined;
   });
 
   pi.registerCommand(FlagName, {

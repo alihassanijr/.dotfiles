@@ -8,7 +8,8 @@
   //
   // paranoia-blues answers the asks according to the session's mode (pi --perm, /perm):
   // manual = all asks reach you; auto-edit = in-project edits pass, except under home's
-  // dot-directories (this repo, Pi's own files), which always ask; auto-run = also shell
+  // dot-directories (this repo, Pi's own files) and paths naming .git, .pi, .envrc or .vscode,
+  // which always ask; auto-run = also shell
   // commands that matched only the bash catch-all. A named "ask" below always reaches you.
   // Hold only the remaining asks while the user types; release them to the engine, not to the tool.
   "authorizerChain": ["paranoia-blues", "permission-focus"],
@@ -72,9 +73,9 @@
     // match wins: keep the secret-sounding names last and identical in both maps.
     "external_directory_read": {
       "*": "ask",
-      // Memory files are readable.
+      // GLOBAL memory is readable: every session loads it anyway. PROJECT and PATH memory ask,
+      // since a static rule cannot limit them to this session's projects or working directory.
       "~/.pi/agent/memory/*": "allow",
-      "~/.pi/agent/memory-paths/*": "allow",
 
       "*credential*": "deny", "*Credential*": "deny", "*CREDENTIAL*": "deny",
       "*secret*": "deny", "*Secret*": "deny", "*SECRET*": "deny",
@@ -142,6 +143,16 @@
       "ionice *": "ask", "chrt *": "ask", "taskset *": "ask", "timeout *": "ask",
       "watch *": "ask", "stdbuf *": "ask", "flock *": "ask", "time *": "ask",
       "nohup *": "ask", "setsid *": "ask",
+
+      // Containers can mount any directory past the path rules; terminal multiplexers reach the
+      // user's live sessions; editors and find can run shell commands or delete files.
+      "docker *": "ask", "podman *": "ask",
+      "tmux": "ask", "tmux *": "ask", "screen": "ask", "screen *": "ask",
+      "vi": "ask", "vi *": "ask", "vim": "ask", "vim *": "ask",
+      "nvim": "ask", "nvim *": "ask",
+      "find * -exec*": "ask", "find * -ok*": "ask", "find * -delete*": "ask",
+      // Another Pi: an agent run outside this session's mode and prompts.
+      "pi": "ask", "pi *": "ask",
 
       "apt *": "ask", "apt-get *": "ask", "dnf *": "ask", "yum *": "ask", "pacman *": "ask",
       "zypper *": "ask", "apk *": "ask", "brew *": "ask", "gem *": "ask", "pipx *": "ask",

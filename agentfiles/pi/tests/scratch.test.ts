@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { relocateOutput } from "../extensions/scratch/output.ts";
-import { isScratchFile, workspaceScratch } from "../shared/scratch.ts";
+import { workspaceScratch } from "../shared/scratch.ts";
 
 const Session = "original";
 
@@ -43,20 +43,12 @@ test("workspace aliases share a private directory, similar paths do not", (ctx) 
   assert.equal(workspaceScratch(agent, alias, Session), scratch);
   assert.notEqual(workspaceScratch(agent, other, Session, true), scratch);
   assert.equal(fs.statSync(scratch).mode & 0o777, 0o700);
-  const target = join(scratch, "new");
-  assert.ok(isScratchFile(agent, cwd, Session, target));
-  assert.ok(!isScratchFile(agent, other, Session, target));
-  assert.ok(!isScratchFile(agent, cwd, Session, `${scratch}-sibling/new`));
-  assert.ok(!isScratchFile(agent, cwd, Session, `${scratch}/../new`));
-  fs.symlinkSync(other, target, "dir");
-  assert.ok(!isScratchFile(agent, cwd, Session, join(target, "new")));
-  fs.unlinkSync(target);
   fs.rmdirSync(scratch);
   fs.symlinkSync(other, scratch, "dir");
   assert.throws(() => workspaceScratch(agent, cwd, Session, true));
 });
 
-test("sessions share a workdir label, not their files or scratch edit scope", (ctx) => {
+test("sessions share a workdir label, not their scratch directory", (ctx) => {
   const { agent, cwd, scratch } = fixture(ctx);
   const clone = workspaceScratch(agent, cwd, "clone", true);
   assert.match(basename(dirname(scratch)), /^--.*-a-b--$/);
@@ -64,8 +56,6 @@ test("sessions share a workdir label, not their files or scratch edit scope", (c
   assert.equal(dirname(clone), dirname(scratch));
   assert.notEqual(clone, scratch);
   assert.equal(workspaceScratch(agent, cwd, Session, true), scratch);
-  assert.ok(!isScratchFile(agent, cwd, "clone", join(scratch, "file")));
-  assert.ok(!isScratchFile(agent, cwd, Session, join(clone, "file")));
   assert.throws(() => workspaceScratch(agent, cwd, "", true));
 });
 

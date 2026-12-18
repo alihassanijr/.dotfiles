@@ -8,6 +8,10 @@ call doesn't need a second review. Non-TUI sessions pass through to the normal e
 - Otherwise the footer shows the pending count and typing stays in the editor. After five seconds
   without typing, review opens automatically, leaving the draft intact. New input restarts the
   clock; new asks do not. A draft already idle for five seconds does not delay a new dialog.
+- While Montifier's Vim mode replaces the editor, every ask is held, even one from a batch
+  already released, and nothing opens. The footer says `leave Vim mode to review`. Leaving Vim
+  mode counts as a keystroke: with an empty editor review opens at once, with a draft five
+  seconds later. Montifier announces Vim mode on the `montifier:vim-mode` event.
 - To review immediately, type `\r` (backslash followed by lowercase `r`, no Enter) at the **end**
   of the draft, or use `/review-permissions` from an empty editor. Both manual and automatic
   review hand the batch to the engine's own

@@ -23,19 +23,3 @@ export function workspaceScratch(agentDir: string, cwd: string, sessionId: strin
   }
   return root;
 }
-
-// Check the engine's resolved target. Never extend a scratch grant to a linked file or directory.
-export function isScratchFile(agentDir: string, cwd: string, sessionId: string,
-  target: string): boolean {
-  const root = workspaceScratch(agentDir, cwd, sessionId);
-  if (!target.startsWith(root + path.sep) || path.resolve(target) !== target) return false;
-  let current = root;
-  for (const part of path.relative(root, target).split(path.sep)) {
-    current = path.join(current, part);
-    const info = fs.lstatSync(current, { throwIfNoEntry: false });
-    if (!info) return true; // A new file below the last verified directory.
-    if (current === target) return info.isFile() && info.nlink === 1;
-    if (!info.isDirectory()) return false;
-  }
-  return false;
-}
