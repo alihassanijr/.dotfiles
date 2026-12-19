@@ -3,6 +3,7 @@ import type { ExtensionAPI, KeybindingsManager } from "@earendil-works/pi-coding
 import { type EditorTheme, type TUI, visibleWidth } from "@earendil-works/pi-tui";
 import { MontifierEditor } from "../montifier/editor.ts";
 import { HistoryCursor } from "./recall.ts";
+import { registerSavedPrompts } from "./saved.ts";
 
 const EditorSurface = Symbol.for("pi-plugins.editor-surface.v1");
 
@@ -64,6 +65,7 @@ class PrefixEditor extends MontifierEditor {
 }
 
 export default function prefixHistory(pi: ExtensionAPI): void {
+  registerSavedPrompts(pi);
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     if (ctx.ui.getEditorComponent()) {

@@ -22,6 +22,8 @@ export type Command =
   | { kind: "searchWord"; direction: 1 | -1; whole: boolean; count: number }
   // `v` and `V`: start a selection by character or by line.
   | { kind: "visual"; line: boolean }
+  // `Ctrl+V`: select a block, the same columns on every row.
+  | { kind: "visualBlock" }
   // `yy` copies `count` lines from the cursor down.
   | { kind: "yankLines"; count: number }
   // `u` and `Ctrl+R`: undo and redo message edits.
@@ -110,6 +112,7 @@ export class VimKeys {
       case "#": return { kind: "searchWord", direction: -1, whole: true, count: count ?? 1 };
       case "v": return { kind: "visual", line: false };
       case "V": return { kind: "visual", line: true };
+      case "ctrl+v": return { kind: "visualBlock" };
       case "Y": return { kind: "yankLines", count: count ?? 1 };
       case "u": return { kind: "undo", count: count ?? 1 };
       case "ctrl+r": return { kind: "redo", count: count ?? 1 };

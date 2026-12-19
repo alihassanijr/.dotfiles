@@ -51,6 +51,7 @@ test("escape drops a pending sequence before it leaves; unknown keys do nothing"
 test("selection, yank and undo keys", () => {
   const keys = new VimKeys();
   assert.deepEqual(keys.press("V"), { kind: "visual", line: true });
+  assert.deepEqual(keys.press("ctrl+v"), { kind: "visualBlock" });
   keys.press("3");
   assert.equal(keys.press("y"), undefined);
   assert.equal(keys.pending, "3y");

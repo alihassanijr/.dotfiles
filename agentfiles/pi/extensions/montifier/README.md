@@ -13,6 +13,14 @@ terminal canvas.
 The header uses plain ASCII for the dome and portico; narrow panes get a compact wordmark. The
 header plate sits on the terminal's own background, so it follows the canvas.
 
+Under the logo is a quick report (`report.ts`), refreshed at most every 3 seconds: `[Context]`
+(the instruction files in the system prompt), `[Memory]` (one line per GLOBAL layer, project and
+PATH, colored `ext.three-level-memory.{global,project,path}`, as `/refresh-memory` prints them),
+`[Skills]` (loaded ones in the success color on their own line: auto-loaded, run with `/skill:`,
+or read by the model on this branch; then the rest) and `[Extensions]`. `settings.json` sets
+`quietStartup: "header"`, so Pi's own list does not repeat it. `/info` shows the logo and the
+report as a notification.
+
 With the `monty` theme, Montifier sets the running terminal's canvas to navy (`#08182C`) with
 OSC 11; tmux 3.7-ap1 applies this to the emitting pane. On normal shutdown it resets the
 background to the terminal default with OSC 111. No Alacritty CLI is needed. If a forced kill
@@ -104,7 +112,7 @@ fullscreen mode. Only a theme that defines `ext.montifier.vim.canvas` changes th
 | Space | Hide the search highlights; `n` and `N` continue and show them again |
 | Up / Down (search line) | Earlier patterns starting with what is typed; `vimSearchHistory` in `config.json` (default 100, at most 10000), kept while Pi runs |
 | `*` `#`, `g*` `g#` | Search the word under the cursor, whole or partial |
-| `v`, `V`, `o`, `y`; `yy`, `Y` | Select by character or line, swap ends, copy; copy lines |
+| `v`, `V`, `Ctrl+V`, `o`, `y`; `yy`, `Y` | Select by character, line or block, swap ends, copy; copy lines |
 | `i` | Edit the user message or answer under the cursor (elsewhere: back to the prompt) |
 | `u`, `Ctrl+R` | Undo and redo message edits |
 
@@ -134,7 +142,7 @@ message's text, and the session manager's `appendContextEdit`, all in `vim/compa
 upgrade moves them, Vim mode falls back to a status line saying so, or `i` returns to the
 prompt; it does not break Pi.
 
-A permission prompt that arrives in Vim mode waits: `permission-focus` holds it, and the footer
+A permission prompt that arrives in Vim mode waits: `montifier-permission-focus` holds it, and the footer
 says `leave Vim mode to review`. Leaving Vim mode counts as a keystroke: with an empty editor the
 prompt opens at once, with a draft after the usual five seconds. `Ctrl+P` while a prompt is
 already showing does nothing.

@@ -26,4 +26,13 @@ history, or create a separate disk index. A slash command can be in live arrow h
 being a saved user message. Leave the dedicated history keybindings unassigned to keep this
 extension's plain Up/Down behavior.
 
+## Saved prompts
+
+`Ctrl+S` in the composer saves the draft to a list kept per working directory, in Pi's session
+directory (`saved-prompts.json`), outside the session tree: `/tree`, new sessions and resumes keep
+it. A prompt saved again moves to the newest place. `/saved-prompts` lists them, newest first, and
+puts the chosen one into the composer. `config.json` sets the key (`savePromptKey`) and how many
+are kept (`savedPromptLimit`, default 20, at most 10000). Inside a tmux whose prefix is `C-s` (the
+remote config's), `Ctrl+S` never reaches Pi: pick another key there.
+
 Offline navigation checks: `node --test --test-reporter=spec agentfiles/pi/tests/prefix-history.test.ts`.

@@ -94,7 +94,10 @@ function typedText(data: string): string | undefined {
   return name && [...name].length === 1 ? name : undefined;
 }
 
-type Mode = "normal" | "visual" | "visualLine" | "search" | "insert";
+type Mode = "normal" | "visual" | "visualLine" | "visualBlock" | "search" | "insert";
+
+const isSelecting = (mode: Mode) =>
+  mode === "visual" || mode === "visualLine" || mode === "visualBlock";
 
 interface SearchSpec {
   pattern: string;
@@ -119,7 +122,8 @@ interface Editing {
 }
 
 const Labels: Record<Mode, string> = {
-  normal: " VIM MODE ", visual: " VISUAL ", visualLine: " V-LINE ", search: " SEARCH ",
+  normal: " VIM MODE ", visual: " VISUAL ", visualLine: " V-LINE ", visualBlock: " V-BLOCK ",
+  search: " SEARCH ",
   insert: " INSERT ",
 };
 
@@ -248,7 +252,8 @@ class VimSession {
       const line = painted[row];
       if (line === undefined || isImageRow(line)) return;
       const text = transcript.text(row);
-      const segment = text.slice(start, Math.max(start, end)) || " ";
+      // Padded past the end of the row, so a block selection stays a rectangle.
+      const segment = text.slice(start, Math.max(start, end)).padEnd(Math.max(1, end - start));
       const column = visibleWidth(text.slice(0, start));
       painted[row] = compositeTuiLine(line, style(segment), column, Math.max(1,
         visibleWidth(segment)), Math.max(width, visibleWidth(line)));
@@ -264,7 +269,9 @@ class VimSession {
     }
     if (this.cursor.row >= top && this.cursor.row < bottom) {
       const text = transcript.text(this.cursor.row);
-      span(this.cursor.row, this.cursor.col, charEnd(text, this.cursor.col), Inverse);
+      // In a block the cursor may sit past the end of its row.
+      const col = this.mode === "visualBlock" ? this.blockCursorCol() : this.cursor.col;
+      span(this.cursor.row, col, Math.max(col + 1, charEnd(text, col)), Inverse);
     }
     return painted;
   }
@@ -272,8 +279,15 @@ class VimSession {
   // Selected columns per row in [top, bottom); end exclusive.
   private selectionSpans(top: number, bottom: number): Map<number, [number, number]> {
     const spans = new Map<number, [number, number]>();
-    if (!this.transcript || (this.mode !== "visual" && this.mode !== "visualLine")) return spans;
+    if (!this.transcript || !isSelecting(this.mode)) return spans;
     const [first, last] = this.orderedSelection();
+    if (this.mode === "visualBlock") {
+      const [left, right] = this.blockColumns();
+      for (let row = Math.max(top, first.row); row <= Math.min(bottom - 1, last.row); row++) {
+        spans.set(row, [left, right]);
+      }
+      return spans;
+    }
     for (let row = Math.max(top, first.row); row <= Math.min(bottom - 1, last.row); row++) {
       const text = this.transcript.text(row);
       if (this.mode === "visualLine") {
@@ -285,6 +299,34 @@ class VimSession {
       spans.set(row, [start, Math.max(start + 1, end)]);
     }
     return spans;
+  }
+
+  // A block's columns, end exclusive: from the leftmost of anchor and cursor through the
+  // character under the rightmost.
+  private blockColumns(): [number, number] {
+    const cursor = this.blockCursorCol();
+    const left = Math.min(this.anchor.col, cursor);
+    // `$` takes every row to the end of the longest selected row.
+    if (this.cursor.want === Number.MAX_SAFE_INTEGER) return [left, this.blockWidth()];
+    return [left, Math.max(this.anchor.col, cursor) + 1];
+  }
+
+  // The longest selected row: how far right a block reaches, whatever row the cursor is on.
+  private blockWidth(): number {
+    const transcript = this.transcript!;
+    const [first, last] = this.orderedSelection();
+    let width = 1;
+    for (let row = first.row; row <= last.row; row++) {
+      width = Math.max(width, transcript.text(row).length);
+    }
+    return width;
+  }
+
+  // The cursor's column in a block: its wanted column, which may be past the end of a short
+  // row, as Vim's virtual columns are.
+  private blockCursorCol(): number {
+    if (this.cursor.want === Number.MAX_SAFE_INTEGER) return this.blockWidth() - 1;
+    return Math.max(this.cursor.col, this.cursor.want);
   }
 
   private orderedSelection(): [Point, Point] {
@@ -310,7 +352,7 @@ class VimSession {
     }
     this.message = undefined;
     this.syncCursorToView();
-    if ((this.mode === "visual" || this.mode === "visualLine") && this.visualKey(key)) {
+    if (isSelecting(this.mode) && this.visualKey(key)) {
       this.tui.requestRender();
       return;
     }
@@ -335,8 +377,8 @@ class VimSession {
       this.mode = "normal";
       return true;
     }
-    if (key === "v" || key === "V") {
-      const wanted: Mode = key === "V" ? "visualLine" : "visual";
+    if (key === "v" || key === "V" || key === "ctrl+v") {
+      const wanted: Mode = key === "V" ? "visualLine" : key === "v" ? "visual" : "visualBlock";
       this.mode = this.mode === wanted ? "normal" : wanted;
       return true;
     }
@@ -356,6 +398,21 @@ class VimSession {
     const view = this.view!;
     switch (command.kind) {
       case "motion": {
+        // In a block, `l` goes past the end of a short row, up to the longest selected row.
+        if (this.mode === "visualBlock" && command.motion === "right") {
+          const col = Math.min(this.blockWidth() - 1, this.blockCursorCol() + (command.count ?? 1));
+          const text = transcript.text(this.cursor.row);
+          this.cursor = { row: this.cursor.row, col: Math.min(col, Math.max(0, text.length - 1)),
+            want: col };
+          return;
+        }
+        if (this.mode === "visualBlock" && command.motion === "left") {
+          const col = Math.max(0, this.blockCursorCol() - (command.count ?? 1));
+          const text = transcript.text(this.cursor.row);
+          this.cursor = { row: this.cursor.row, col: Math.min(col, Math.max(0, text.length - 1)),
+            want: col };
+          return;
+        }
         const moved = applyMotion(command.motion, command.count, this.cursor,
           { top: view.scrollTop, height: view.viewportHeight }, transcript,
           () => transcript.blocks());
@@ -396,8 +453,10 @@ class VimSession {
         return;
       }
       case "visual":
+      case "visualBlock":
         this.anchor = { row: this.cursor.row, col: this.cursor.col };
-        this.mode = command.line ? "visualLine" : "visual";
+        this.mode = command.kind === "visualBlock" ? "visualBlock" :
+          command.line ? "visualLine" : "visual";
         return;
       case "yankLines": {
         const last = Math.min(transcript.lineCount - 1, this.cursor.row + command.count - 1);
@@ -435,8 +494,12 @@ class VimSession {
     const top = view.scrollTop;
     const height = view.viewportHeight;
     const margin = Math.min(ScrollOff, Math.floor((height - 1) / 2));
+    // At either end of the transcript the view cannot move, so the margin there is zero, as in
+    // motion.ts. Without this the last rows were out of reach: every key pulled the cursor back
+    // up by the margin, since the view could not scroll down to make room.
+    const maxTop = Math.max(0, transcript.lineCount - height);
     const low = top === 0 ? 0 : top + margin;
-    const high = Math.min(transcript.lineCount - 1, top + height - 1 - margin);
+    const high = top >= maxTop ? transcript.lineCount - 1 : top + height - 1 - margin;
     if (this.cursor.row >= low && this.cursor.row <= high) return;
     const row = Math.max(low, Math.min(high, this.cursor.row));
     const col = firstNonBlank(transcript.text(row));
@@ -591,6 +654,13 @@ class VimSession {
     const transcript = this.transcript!;
     const [first, last] = this.orderedSelection();
     const lines: string[] = [];
+    if (this.mode === "visualBlock") {
+      const [left, right] = this.blockColumns();
+      for (let row = first.row; row <= last.row; row++) {
+        lines.push(transcript.text(row).slice(left, right).trimEnd());
+      }
+      return lines.join("\n");
+    }
     for (let row = first.row; row <= last.row; row++) lines.push(transcript.text(row));
     if (this.mode === "visualLine") return dedent(lines).join("\n") + "\n";
     lines[lines.length - 1] = lines.at(-1)!.slice(0, charEnd(lines.at(-1)!, last.col));
