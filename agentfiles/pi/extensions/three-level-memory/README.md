@@ -77,6 +77,10 @@ the cost of one prompt-cache miss per change.
 
 ## Auto-loaded skills
 
-`config.json` lists skills whose full `SKILL.md` text joins the prompt every session as a
-`<name>_skill` section (TMNT by default). Each entry names the standalone messages that turn the
-skill off or back on for the session branch; `/<name>` and `/skill:<name>` also turn it on.
+`config.json` lists skills whose full `SKILL.md` text joins the prompt as a `<name>_skill`
+section. TMNT applies to every model. An optional `modelContains` list restricts a skill to
+models whose ID or display name contains any listed substring, ignoring case. Switching models
+adds or removes AstraComical without changing the branch's TMNT preference.
+
+Each entry can name standalone messages that turn the skill off or back on for the session
+branch; `/<name>` and `/skill:<name>` also turn it on.

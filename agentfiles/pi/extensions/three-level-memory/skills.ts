@@ -1,4 +1,4 @@
-// Skills whose full text joins the system prompt in every session, as `<name>_skill` sections.
+// Skills whose full text joins the system prompt as `<name>_skill` sections on matching models.
 // Pi itself loads a skill only on demand. The list lives in config.json beside this extension.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import { getAgentDir, type ExtensionContext } from "@earendil-works/pi-coding-ag
 
 export interface AutoSkill {
   name: string;
+  modelContains?: string[];
   // Standalone user messages that turn the skill off, or back on, for this session branch.
   off: string[];
   on: string[];
@@ -38,11 +39,15 @@ export function readAutoSkills(ctx: ExtensionContext): AutoSkill[] {
     const list = (JSON.parse(raw) as { autoLoadSkills?: unknown }).autoLoadSkills ?? [];
     if (!Array.isArray(list)) throw new Error("autoLoadSkills must be a list");
     return list.map((entry) => {
-      const { name, off = [], on = [] } = (entry ?? {}) as Partial<AutoSkill>;
+      const { name, modelContains, off = [], on = [] } = (entry ?? {}) as Partial<AutoSkill>;
       if (typeof name !== "string" || !SkillName.test(name) || !isTextList(off) || !isTextList(on)) {
         throw new Error(`invalid entry ${JSON.stringify(entry)}`);
       }
-      return { name, off, on };
+      if (modelContains !== undefined && (!isTextList(modelContains) ||
+          !modelContains.length || modelContains.some((term) => !term.trim()))) {
+        throw new Error(`invalid modelContains for ${name}`);
+      }
+      return { name, off, on, modelContains: modelContains?.map((term) => term.toLowerCase()) };
     });
   } catch (error) {
     if (ctx.hasUI) ctx.ui.notify(`memory: ignoring ${configFile()}: ${String(error)}`, "warning");
@@ -50,7 +55,15 @@ export function readAutoSkills(ctx: ExtensionContext): AutoSkill[] {
   }
 }
 
-export function readSkill(ctx: ExtensionContext, name: string): string {
+export function readSkill(ctx: ExtensionContext, skill: AutoSkill, model = ctx.model): string {
+  const { name, modelContains } = skill;
+  if (modelContains) {
+    if (!model) return "";
+    const id = model.id.toLowerCase();
+    const label = model.name.toLowerCase();
+    if (!modelContains.some((term) => id.includes(term) || label.includes(term))) return "";
+  }
+
   const file = join(getAgentDir(), "skills", name, "SKILL.md");
   try {
     return readFileSync(file, "utf8").trim();

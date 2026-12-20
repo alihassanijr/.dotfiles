@@ -22,6 +22,7 @@ Each extension and the theme describe themselves in their own README, linked bel
 | [`extensions/paranoia-blues/`](extensions/paranoia-blues/README.md) | `extensions/paranoia-blues/` (permission modes, veto) |
 | [`extensions/montifier-permission-focus/`](extensions/montifier-permission-focus/README.md) | `extensions/montifier-permission-focus/` (defer dialogs while typing) |
 | [`extensions/three-level-memory/`](extensions/three-level-memory/README.md) | `extensions/three-level-memory/` (GLOBAL, PROJECT and PATH memory, auto-loaded skills) |
+| [`extensions/montifier-gpt-therapy/`](extensions/montifier-gpt-therapy/README.md) | `extensions/montifier-gpt-therapy/` (OpenAI prompt and response verbosity) |
 | [`extensions/montifier-scratch-space/`](extensions/montifier-scratch-space/README.md) | `extensions/montifier-scratch-space/` (private temporary files per session) |
 | [`extensions/montifier-model-discovery/`](extensions/montifier-model-discovery/README.md) | `extensions/montifier-model-discovery/` (opt-in model catalogs) |
 | [`extensions/montifier-footer/`](extensions/montifier-footer/README.md) | `extensions/montifier-footer/` (one-line Powerline-style status bar) |
@@ -30,6 +31,7 @@ Each extension and the theme describe themselves in their own README, linked bel
 | [`extensions/montifier-session-manager/`](extensions/montifier-session-manager/README.md) | `extensions/montifier-session-manager/` (`/branch NAME`, `/copy-session PATH`: standalone copies of this session) |
 | [`themes/monty.json`](themes/README.md) | `themes/monty.json` (OG Blue / OG Red on the Vim GitHub Dark palette) |
 | `skills/tmnt/` | `skills/tmnt/` |
+| `skills/astra-comical/` | `skills/astra-comical/` (auto-loaded for GPT and Astra models) |
 | `skills/move-to-dotfiles/` | `skills/move-to-dotfiles/` (move a local project memory or skill into a named dotfiles repo) |
 | `memory/` | `memory/dotfiles/` |
 

@@ -43,8 +43,8 @@
   "compaction": {
     "enabled": true
   },
-  "defaultProvider": "anthropic",
-  "defaultModel": "claude-opus-5-5",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.3-astra",
   "outputPad": 1,
   "deviceId": "5e717b60-5cce-4a22-aa03-1535975887a5"
 }

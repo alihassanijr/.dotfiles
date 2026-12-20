@@ -468,7 +468,7 @@ export default function memory(pi: ExtensionAPI): void {
   // through a process-wide slot.
   (globalThis as Record<symbol, unknown>)[Symbol.for("three-level-memory.report")] = () => ({
     loadDetails: [...loadDetails],
-    skills: skills.filter((skill) => skill.enabled).map((skill) => skill.config.name),
+    skills: skills.filter((skill) => skill.text && skill.enabled).map((skill) => skill.config.name),
   });
   let skills: LoadedSkill[] = [];
   // The file each write or edit call in flight targets, by tool call.
@@ -476,8 +476,9 @@ export default function memory(pi: ExtensionAPI): void {
   const promptSections = (): Record<string, string> => {
     const sections: Record<string, string> = { [SectionName]: section };
     for (const { config, text, enabled } of skills) {
-      sections[`${config.name}_skill`] = enabled ? text :
-        `The ${config.name} skill is off at the user's request.`;
+      // Keep an empty entry so context_with_system removes the previous model's section.
+      sections[`${config.name}_skill`] = text && !enabled ?
+        `The ${config.name} skill is off at the user's request.` : text;
     }
     return sections;
   };
@@ -508,7 +509,7 @@ export default function memory(pi: ExtensionAPI): void {
   const refresh = (ctx: ExtensionContext): void => {
     rebuild(ctx);
     skills = readAutoSkills(ctx).map((config) => ({
-      config, text: readSkill(ctx, config.name), enabled: branchUses(config, ctx),
+      config, text: readSkill(ctx, config), enabled: branchUses(config, ctx),
     }));
   };
 
@@ -555,6 +556,11 @@ export default function memory(pi: ExtensionAPI): void {
       await offerProjectSetup(projects, ctx);
     }
     refresh(ctx);
+  });
+  pi.on("model_select", ({ model }, ctx) => {
+    for (const skill of skills) {
+      if (skill.config.modelContains) skill.text = readSkill(ctx, skill.config, model);
+    }
   });
   pi.on("session_tree", (_event, ctx) => {
     for (const skill of skills) skill.enabled = branchUses(skill.config, ctx);
@@ -722,7 +728,7 @@ export default function memory(pi: ExtensionAPI): void {
         `pinned here: ${pins.join(", ") || "none"}`,
         `path scope: ${pathMemoryDir(ctx.cwd)}`,
         `prompt section: ${Buffer.byteLength(section)} bytes`,
-        `auto-loaded skills: ${skills.map(({ config, enabled }) =>
+        `auto-loaded skills: ${skills.filter((skill) => skill.text).map(({ config, enabled }) =>
           `${config.name}${enabled ? "" : " (off)"}`).join(", ") || "none"}`,
       ];
       ctx.ui.notify(lines.join("\n"), "info");

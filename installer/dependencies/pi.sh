@@ -90,7 +90,7 @@ configure_pi() {
     local extension
     for extension in paranoia-blues montifier montifier-footer montifier-permission-focus \
                      montifier-model-discovery montifier-prefix-history montifier-scratch-space \
-                     montifier-session-manager three-level-memory; do
+                     montifier-session-manager montifier-gpt-therapy three-level-memory; do
         link_directory "$src/extensions/$extension" "$agent/extensions/$extension"
     done
     # Rulebook of the permission engine (the package pinned in settings.json reads it here).
@@ -98,6 +98,7 @@ configure_pi() {
         ".pi/agent/extensions/pi-permission-system/config.json"
     # Pi's own skills, one directory per skill.
     link_directory "$src/skills/tmnt" "$agent/skills/tmnt"
+    link_directory "$src/skills/astra-comical" "$agent/skills/astra-comical"
     link_directory "$src/skills/move-to-dotfiles" "$agent/skills/move-to-dotfiles"
 
     # Each repository supplies one GLOBAL layer. Never replace an existing memory tree.
