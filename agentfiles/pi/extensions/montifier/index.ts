@@ -69,6 +69,10 @@ export default function montifier(pi: ExtensionAPI): void {
       if (!restoreMouse) ctx.ui.notify("Montifier: using Pi's native mouse handling", "warning");
       let report: { width: number; at: number; lines: string[] } | undefined;
       const terminal = tui.terminal;
+      // Leave the tmux pane title to Zsh for this terminal's lifetime. Pi writes its title
+      // between disposing the old header and mounting the new one on /reload and session switches.
+      if (process.env.TMUX) terminal.setTitle = () => {};
+
       // The composer frame in one color and bold, whatever the model or thinking level.
       setComposerFrame((text) => theme.style(text, {
         fg: extensionColor(theme, "montifier.composer.border", "text"), bold: true,
