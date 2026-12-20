@@ -88,7 +88,8 @@ configure_pi() {
 
     # Extensions, one directory per feature, linked for automatic discovery.
     local extension
-    for extension in paranoia-blues montifier montifier-footer montifier-permission-focus \
+    for extension in paranoia-blues montifier montifier-footer montifier-panel \
+                     montifier-permission-focus \
                      montifier-model-discovery montifier-prefix-history montifier-scratch-space \
                      montifier-session-manager montifier-gpt-therapy three-level-memory; do
         link_directory "$src/extensions/$extension" "$agent/extensions/$extension"

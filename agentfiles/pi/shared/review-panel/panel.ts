@@ -68,7 +68,7 @@ function plain(text: string): string {
 }
 
 // Keep the end of a path that doesn't fit: the file name matters most.
-function clipLeft(text: string, cells: number): string {
+export function clipLeft(text: string, cells: number): string {
   const width = visibleWidth(text);
   if (width <= cells) return text;
   if (cells < 2) return "";

@@ -31,7 +31,8 @@ const DefaultKey = "ctrl+p";
 const LeftCap = "\ue0b2";
 const RightCap = "\ue0b0";
 const Inverse = (text: string) => `\x1b[7m${text}\x1b[27m`;
-const Hint = "j/k ^D/^U ^F/^B gg/G · J/K message · / ? n N * # · v V y · i edit · u undo · q quit";
+const Hint = "j/k ^D/^U ^F/^B gg/G · J/K message · zM/zR fold · / ? n N * # · v V y · i edit · " +
+  "u undo · q quit";
 const BracketedPaste = /\x1b\[20[01]~/g;
 
 // Search patterns kept for Up and Down in the search line, unless config.json says otherwise.
@@ -418,6 +419,13 @@ class VimSession {
           () => transcript.blocks());
         this.cursor = moved.cursor;
         view.scrollTo(moved.top, { disableFollow: true });
+        return;
+      }
+      case "fold": {
+        if (this.mode !== "normal") return;
+        const header = transcript.fold(this.cursor.row, command.open);
+        if (header !== undefined) this.moveTo(header, firstNonBlank(transcript.text(header)));
+        else this.notify("No foldable box here", false);
         return;
       }
       case "search":

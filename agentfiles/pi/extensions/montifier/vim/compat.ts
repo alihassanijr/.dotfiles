@@ -1,7 +1,7 @@
 // Every place Vim mode reaches past Pi's public API, in one file. Each read checks the shape it
 // finds and returns undefined (or false) when it does not match, so a Pi upgrade that moves these
 // turns the feature off instead of breaking Pi. Checked against Pi 1.10.0.
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AssistantMessageComponent, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Component, ScrollView, type TUI } from "@earendil-works/pi-tui";
 
 // The fullscreen transcript's scroll view: `TuiAltScreen.getPrimaryScrollView()` or, failing
@@ -50,6 +50,21 @@ export function userTextOf(component: Component): string | undefined {
 export function lastMessageOf(component: Component): object | undefined {
   const message = Reflect.get(component, "lastMessage");
   return message && typeof message === "object" ? message : undefined;
+}
+
+// Pi's public setHideThinkingBlock would change every run in the answer. Use the same
+// per-run override as Pi's thinking renderer, without sending a synthetic mouse event.
+export function showThinking(item: AssistantMessageComponent, run: number, open: boolean): boolean {
+  const overrides = Reflect.get(item, "thinkingVisibilityOverrides");
+  const message = Reflect.get(item, "lastMessage");
+  const label = Reflect.get(item, "hiddenThinkingLabel");
+  // With no collapsed label Pi omits entire runs, so visible order no longer gives a run ID.
+  if (!(overrides instanceof Map) || !message || typeof label !== "string" || !label.trim()) {
+    return false;
+  }
+  overrides.set(run, !open);
+  item.updateContent(message);
+  return true;
 }
 
 // Show new text in a user message component: its private `text`, then its private `rebuild()`

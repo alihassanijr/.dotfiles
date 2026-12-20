@@ -28,7 +28,10 @@ import {
   type ExtensionContext,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
-import { memoryLines } from "../../shared/memory-report.ts";
+import {
+  type InlineNote, memoryLines, type MemoryReport, MemorySlot,
+} from "../../shared/memory-report.ts";
+import { SkillUsage } from "../../shared/skill-usage.ts";
 import { expandHome } from "../../shared/paths.ts";
 import { type AutoSkill, branchUses, readAutoSkills, readSkill, skillRequest } from "./skills.ts";
 import {
@@ -37,6 +40,7 @@ import {
 
 interface Budget {
   remaining: number;
+  notes: InlineNote[];
 }
 
 const SectionName = "user_memory";
@@ -197,6 +201,8 @@ function renderIndex(rootDir: string, budget: Budget): { text?: string; status: 
       const body = typeof file === "string" ? { reason: file } : readWithin(file, budget);
       if (typeof body === "string") {
         inlined.push(`<memory_file path="${filePath}">\n${body}\n</memory_file>`);
+        // Count the actual prompt text, not the file on disk or the enclosing tags.
+        budget.notes.push({ title, bytes: Buffer.byteLength(body) });
       } else {
         // Still ALWAYS READ: the marker tells the model to read the file itself.
         note = `${hook} [not inlined: ${body.reason}; read the file]`.trim();
@@ -293,11 +299,12 @@ function rulesText(projectRoot: string, pathDir: string, projects: string[]): st
 function buildSection(cwd: string, projects: string[]): {
   section: string;
   loadDetails: string[];
+  notes: InlineNote[];
 } {
   const memoryRoot = path.join(getAgentDir(), "memory");
   const layers = listDirs(memoryRoot);
   const pathDir = pathMemoryDir(cwd);
-  const budget: Budget = { remaining: InlineBudgetBytes };
+  const budget: Budget = { remaining: InlineBudgetBytes, notes: [] };
   const projectRoot = projectMemoryRoot();
   const parts: string[] = [rulesText(projectRoot, pathDir, projects)];
 
@@ -323,7 +330,7 @@ function buildSection(cwd: string, projects: string[]): {
 
   const available = listDirs(projectRoot);
   if (available.length > 0) parts.push(`Project directories: ${available.join(", ")}.`);
-  return { section: parts.join("\n\n"), loadDetails };
+  return { section: parts.join("\n\n"), loadDetails, notes: budget.notes };
 }
 
 // `none` clears the entire list. Reject an invalid list rather than applying part of it.
@@ -464,13 +471,28 @@ export default function memory(pi: ExtensionAPI): void {
   let pins: string[] = [];
   let section = "";
   let loadDetails: string[] = [];
-  // Montifier's startup report and /info read what loaded here; extensions load separately, so
-  // through a process-wide slot.
-  (globalThis as Record<symbol, unknown>)[Symbol.for("three-level-memory.report")] = () => ({
-    loadDetails: [...loadDetails],
-    skills: skills.filter((skill) => skill.text && skill.enabled).map((skill) => skill.config.name),
-  });
+  let notes: InlineNote[] = [];
+  let refreshedAt: number | undefined;
   let skills: LoadedSkill[] = [];
+  let used = new SkillUsage();
+  let known = new Set<string>();
+  const replaySkills = (ctx: ExtensionContext) => {
+    used = new SkillUsage();
+    for (const entry of ctx.sessionManager.getBranch()) {
+      if (entry.type === "message") used.observe(entry.message);
+    }
+  };
+
+  // Montifier's startup report, /info and side panel share what loaded here. Extensions load
+  // separately, so publish the reader through a process-wide slot, not a module variable.
+  const slots = globalThis as Record<symbol, unknown>;
+  const report = (): MemoryReport => {
+    const loaded = new Set([...used.names].filter((name) => known.has(name)));
+    for (const skill of skills) {
+      if (skill.text && skill.enabled) loaded.add(skill.config.name);
+    }
+    return { loadDetails, projects, pins, notes, refreshedAt, skills: [...loaded].sort() };
+  };
   // The file each write or edit call in flight targets, by tool call.
   const pendingWrites = new Map<string, string>();
   const promptSections = (): Record<string, string> => {
@@ -486,15 +508,18 @@ export default function memory(pi: ExtensionAPI): void {
   // Keep prompt text stable between session start, project changes, memory writes and compactions.
   const rebuild = (ctx: ExtensionContext): void => {
     try {
-      ({ section, loadDetails } = buildSection(ctx.cwd, projects));
+      ({ section, loadDetails, notes } = buildSection(ctx.cwd, projects));
+      refreshedAt = Date.now();
     } catch (error) {
       // Memory must not take the session down. Load nothing and say so, never half of it.
       section = "";
       loadDetails = ["memory failed to load"];
+      notes = [];
+      refreshedAt = undefined;
       if (ctx.hasUI) ctx.ui.notify(`memory: failed to load (${String(error)})`, "error");
     }
     if (ctx.hasUI) {
-      // The footer shows a `*name*` in bold: a project pinned to this directory.
+      // Keep the status for other footers. Montifier's panel uses the structured pins above.
       const labels = projects.map((name) => pins.includes(name) ? `*${name}*` : name);
       ctx.ui.setStatus("memory", projects.length ? `mem: ${labels.join(", ")}` : undefined);
     }
@@ -547,9 +572,14 @@ export default function memory(pi: ExtensionAPI): void {
 
   pi.on("session_shutdown", () => {
     pendingWrites.clear();
+    if (slots[MemorySlot] === report) delete slots[MemorySlot];
   });
   pi.on("session_start", async (event, ctx) => {
     pendingWrites.clear();
+    known = new Set(pi.getCommands().filter((command) => command.source === "skill")
+      .map((command) => command.name.replace(/^skill:/, "")));
+    replaySkills(ctx);
+    if (ctx.mode === "tui") slots[MemorySlot] = report;
     pins = readPins(ctx);
     projects = startProjects(pi, ctx, pins);
     if (event.reason === "startup" && typeof pi.getFlag(FlagName) === "string") {
@@ -562,7 +592,9 @@ export default function memory(pi: ExtensionAPI): void {
       if (skill.config.modelContains) skill.text = readSkill(ctx, skill.config, model);
     }
   });
+  pi.on("message_end", ({ message }) => used.observe(message));
   pi.on("session_tree", (_event, ctx) => {
+    replaySkills(ctx);
     for (const skill of skills) skill.enabled = branchUses(skill.config, ctx);
   });
   pi.on("session_compact", (_event, ctx) => refresh(ctx));

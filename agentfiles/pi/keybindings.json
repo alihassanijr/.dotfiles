@@ -1,5 +1,7 @@
 {
   "$schema": "https://pi.dev/schemas/keybindings.schema.json",
+  "app.model.select": [],
+  "app.tree.filter.labeledOnly": [],
   "app.model.cycleForward": [],
   "app.model.cycleBackward": [],
   "app.thinking.cycle": [],

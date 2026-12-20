@@ -26,6 +26,7 @@ Each extension and the theme describe themselves in their own README, linked bel
 | [`extensions/montifier-scratch-space/`](extensions/montifier-scratch-space/README.md) | `extensions/montifier-scratch-space/` (private temporary files per session) |
 | [`extensions/montifier-model-discovery/`](extensions/montifier-model-discovery/README.md) | `extensions/montifier-model-discovery/` (opt-in model catalogs) |
 | [`extensions/montifier-footer/`](extensions/montifier-footer/README.md) | `extensions/montifier-footer/` (one-line Powerline-style status bar) |
+| [`extensions/montifier-panel/`](extensions/montifier-panel/README.md) | `extensions/montifier-panel/` (Ctrl+L workspace panel) |
 | [`extensions/montifier/`](extensions/montifier/README.md) | `extensions/montifier/` (header, message and tool boxes, review panel, Vim mode) |
 | [`extensions/montifier-prefix-history/`](extensions/montifier-prefix-history/README.md) | `extensions/montifier-prefix-history/` (Up/Down recall by typed prefix) |
 | [`extensions/montifier-session-manager/`](extensions/montifier-session-manager/README.md) | `extensions/montifier-session-manager/` (`/branch NAME`, `/copy-session PATH`: standalone copies of this session) |
@@ -86,11 +87,12 @@ internet. Every call passes the permission rulebook.
 
 1. Start `pi` in a scratch directory with no project selected. The prompt frame is inset two
    columns. The footer shows a `MANUAL` block without a shortcut hint or memory badge. Shift+Tab cycles
-   `MANUAL` (green), `AUTO-EDIT` (purple), and `AUTO-RUN` (red) with the `monty` theme.
-   The footer arrows point toward the center. Selected projects appear as `▤ mem:` on the left;
-   the directory and Git branch have separate adjacent blocks on the right. A session named
-   with `/name` appears in the middle, and is the first thing dropped when space runs out. Long paths shorten
-   from the left, then disappear if too little room remains. The context meter turns amber at
+   the mode badge through `MANUAL` (blue), `AUTO-EDIT` (gray) and `AUTO-RUN` (burgundy).
+   The center band stays dark navy.
+   The footer arrows point toward the center. A session named with `/name` appears beside the
+   mode. In fullscreen the Montifier panel shows the directory, Git branch and selected memory
+   projects. Ctrl+L cycles Brief, Detailed and Hidden. `/montifier-panel` toggles the panel
+   and its shortcut without changing the footer. The context meter turns amber at
    70% and red at 90%; it drops before its percentage and window limit. Permission status takes
    priority if neither fits.
    `/thinking <level>` sets the thinking level.

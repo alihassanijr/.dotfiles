@@ -4,6 +4,7 @@ import { colorToHex, truncateToWidth } from "@earendil-works/pi-tui";
 import { extensionColor } from "../../shared/theme.ts";
 import { setComposerFrame } from "./editor.ts";
 import { attachFileReview } from "./file-review.ts";
+import { disableClicks } from "./mouse.ts";
 import { styleTranscript } from "./prompts.ts";
 import { reportLines } from "./report.ts";
 import { registerVimMode } from "./vim.ts";
@@ -64,17 +65,14 @@ export default function montifier(pi: ExtensionAPI): void {
       let disposed = false;
       let detach: (() => void) | undefined;
       const reviews = attachFileReview(pi, ctx, tui);
+      const restoreMouse = disableClicks(tui);
+      if (!restoreMouse) ctx.ui.notify("Montifier: could not disable Pi mouse clicks", "warning");
       let report: { width: number; at: number; lines: string[] } | undefined;
       const terminal = tui.terminal;
       // The composer frame in one color and bold, whatever the model or thinking level.
       setComposerFrame((text) => theme.style(text, {
         fg: extensionColor(theme, "montifier.composer.border", "text"), bold: true,
       }));
-      // Pi sets the title after session_start and again on rename. Keep its session/cwd suffix.
-      const setTitle = terminal.setTitle;
-      const montifierTitle = (title: string) =>
-        setTitle.call(terminal, title.replace(/^π - /, "Montifier - "));
-      terminal.setTitle = montifierTitle;
       const reset = () => {
         if (restoreCanvas !== reset) return;
         restoreCanvas = undefined;
@@ -104,9 +102,9 @@ export default function montifier(pi: ExtensionAPI): void {
         dispose() {
           disposed = true;
           setComposerFrame(undefined);
-          if (terminal.setTitle === montifierTitle) terminal.setTitle = setTitle;
           reset();
           reviews.dispose();
+          restoreMouse?.();
           detach?.();
         },
       };

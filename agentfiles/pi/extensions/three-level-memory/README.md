@@ -23,8 +23,9 @@ indexes are never overwritten. Restoring a saved selection and compacting do not
 `/project-add <names>` appends projects and `/project-drop <names>` removes them, for this
 session only. `/project-pin <names>` pins projects to the working directory and loads them now;
 new sessions there start with the pins (`pinned-projects.json` in Pi's session directory, keyed
-by working directory; unsaved sessions can't pin). Pinned names are bold in the footer's
-`▤ mem:` block. `/project-pin` alone lists the pins; `/project-unpin <names>` removes them, and
+by working directory; unsaved sessions can't pin). Pinned names are bold in the
+[workspace panel](../montifier-panel/README.md). `/project-pin` alone lists the pins;
+`/project-unpin <names>` removes them, and
 running sessions keep their list. `--project` and a resumed session's own selection win over
 pins. The project commands tab-complete names from `~/.pi/agent/memory-projects/`.
 

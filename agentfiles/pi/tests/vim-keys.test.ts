@@ -48,6 +48,18 @@ test("escape drops a pending sequence before it leaves; unknown keys do nothing"
   assert.deepEqual(keys.press("i"), { kind: "insert" });
 });
 
+test("box folds are two-key commands; cancelling the prefix preserves ordinary M", () => {
+  const keys = new VimKeys();
+  assert.equal(keys.press("z"), undefined);
+  assert.equal(keys.pending, "z");
+  assert.deepEqual(keys.press("M"), { kind: "fold", open: false });
+  keys.press("z");
+  assert.deepEqual(keys.press("R"), { kind: "fold", open: true });
+  keys.press("z");
+  assert.equal(keys.press("escape"), undefined);
+  assert.deepEqual(keys.press("M"), { kind: "motion", motion: "screenMiddle", count: undefined });
+});
+
 test("selection, yank and undo keys", () => {
   const keys = new VimKeys();
   assert.deepEqual(keys.press("V"), { kind: "visual", line: true });

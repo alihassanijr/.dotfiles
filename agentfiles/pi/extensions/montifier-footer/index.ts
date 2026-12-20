@@ -1,53 +1,45 @@
 // One-line footer for pi, in place of the built-in three lines.
 //
-//   MODE > MCP > memory >      < session name >      < directory < branch < model < thinking < context
+//   MODE > session name > pending reviews >      ━━━< ★ >━━━      < model < thinking < context
 //
-// Left: the texts extensions set with ctx.ui.setStatus(), the permission mode first.
-// Middle: the session name, if set (/name), centred in the gap between the two sides.
-// Right: where the session runs and what it runs on. No token counts, no cost.
-// A line too narrow for both sides drops the session name, then parts of the right side, the
-// directory first.
+// Left: permission mode, session name (/name) and other extension statuses.
+// Middle: a star on a navy band. Right: model and context, no cost.
+// Narrow panes shorten the session name first. Workspace details live in montifier-panel,
+// even when the panel is not currently visible.
 
-import * as os from "node:os";
-import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { type Color, replaceControlCharacters, sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  type Color, replaceControlCharacters, stripTerminalSequences, truncateToWidth, type TUI,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
+import { extensionColor } from "../../shared/theme.ts";
+import { contextMeter } from "./meter.ts";
 
-type Paint = (color: "dim" | "accent" | "warning" | "error", text: string) => string;
-type ContextPart = { label: string; meter: string };
+// Only the footer factory receives Pi's branch and extension statuses. The panel mounts on
+// the same TUI and reads these fields after the footer renders, without taking over the footer.
+export interface FooterView {
+  tui: TUI;
+  theme: Theme;
+  cwd: string;
+  branch: string | null;
+  mcp?: string;
+  usage?: ReturnType<ExtensionContext["getContextUsage"]>;
+}
 
 // The status shown first when an extension sets it (paranoia-blues: the permission mode).
 const LeadStatus = "perm";
 const RightArrow = "";
 const LeftArrow = "";
+const RightCap = "";
 const SeamWidth = visibleWidth(RightArrow);
 type Tone = keyof Theme["colors"];
 type Segment = { face: string; background: Color };
 const MinGap = 2;
 const EdgePadding = 2;
-const MaxPathCells = 40;
-const MaxBranchCells = 24;
 const MaxSessionCells = 32;
-const MeterCells = 10;
-const PartialCell = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
-// Context use, in percent, at which the meter turns amber and then red.
-const ContextWarning = 70;
-const ContextError = 90;
 
-function shortDirectory(directory: string): string {
-  const fromHome = path.relative(os.homedir(), directory);
-  if (fromHome === "") return "~";
-  if (fromHome.startsWith("..") || path.isAbsolute(fromHome)) return directory;
-  return `~${path.sep}${fromHome}`;
-}
-
-// Keep the identifying tail and never split a wide character at the clipping boundary.
-function clipLeft(label: string, cells: number): string {
-  const text = replaceControlCharacters(stripTerminalSequences(label));
-  const width = visibleWidth(text);
-  if (width <= cells) return text;
-  const tail = cells - 1;
-  return "…" + sliceByColumn(text, width - tail, tail, true);
+function color(theme: Theme, role: string, fallback: Tone): Color {
+  return extensionColor(theme, `montifier-footer.${role}`, fallback);
 }
 
 function formatWindow(tokens: number): string {
@@ -55,39 +47,43 @@ function formatWindow(tokens: number): string {
   return `${Math.round(tokens / 1000)}k`;
 }
 
+// Only the badge changes with the mode. Keep the `(OFF)` warning red when not attached.
+function modeSegment(theme: Theme, mode: string): Segment {
+  if (mode === "AUTO-EDIT") {
+    return segment(theme, mode, color(theme, "autoEdit", "muted"),
+      color(theme, "autoEditText", "toolPendingBg"), true);
+  }
+  const paper = mode === "MANUAL" ? color(theme, "manual", "accent") :
+    color(theme, "autoRun", "error");
+  return segment(theme, mode, paper, color(theme, "text", "toolPendingBg"), true);
+}
+
 // Mode and pending reviews come before ancillary status, especially on small panes.
 function statusParts(statuses: ReadonlyMap<string, string>, theme: Theme): Segment[] {
   const rank = (key: string) => key === LeadStatus ? 0 : key === "permission-focus" ? 1 : 2;
-  const keys = [...statuses.keys()].sort((first, second) => rank(first) - rank(second) || first.localeCompare(second));
+  const keys = [...statuses.keys()].filter((key) => key !== "memory" && key !== "mcp")
+    .sort((first, second) => rank(first) - rank(second) || first.localeCompare(second));
   const otherPapers: Tone[] = ["border", "toolTitle", "customMessageLabel"];
   let other = 0;
   return keys.map((key) => {
     const text = stripTerminalSequences(statuses.get(key) ?? "").replace(/\s+/g, " ").trim();
     switch (key) {
-      case LeadStatus: {
-        const paper = text === "MANUAL" ? "success" : text === "AUTO-EDIT" ? "customMessageLabel" : "error";
-        return segment(theme, text, paper, "toolPendingBg", true);
+      case LeadStatus: return modeSegment(theme, text);
+      case "permission-focus": return reviewSegment(theme, text);
+      default: {
+        const paper = otherPapers[other++ % otherPapers.length]!;
+        return segment(theme, text, theme.colors[paper], theme.colors.toolPendingBg);
       }
-      case "permission-focus": return segment(theme, text, "warning", "toolPendingBg", true);
-      case "mcp": return segment(theme, text.replace("🔌 MCP:", "◇ MCP:"), "borderMuted", "text");
-      case "memory": return memorySegment(theme, text);
-      default: return segment(theme, text, otherPapers[other++ % otherPapers.length]!, "toolPendingBg");
     }
   });
 }
 
-// The memory extension writes a project pinned to this directory as `*name*`: show it in bold.
-function memorySegment(theme: Theme, text: string): Segment {
-  const background = theme.colors.thinkingText;
-  const face = ` ▤ ${text} `.split(/\*([^*]+)\*/).map((part, index) =>
-    theme.style(part, { fg: theme.colors.toolPendingBg, bg: background, bold: index % 2 === 1 }))
-    .join("");
-  return { background, face };
+function segment(theme: Theme, text: string, background: Color, ink: Color, bold = false): Segment {
+  return { background, face: theme.style(` ${text} `, { fg: ink, bg: background, bold }) };
 }
 
-function segment(theme: Theme, text: string, paper: Tone, ink: Tone, bold = false): Segment {
-  const background = theme.colors[paper];
-  return { background, face: theme.style(` ${text} `, { fg: theme.colors[ink], bg: background, bold }) };
+function reviewSegment(theme: Theme, text: string): Segment {
+  return segment(theme, text, theme.colors.warning, theme.colors.toolPendingBg, true);
 }
 
 // Each group meets a central background segment, so its width budget includes one seam per field.
@@ -107,50 +103,72 @@ function powerline(theme: Theme, parts: Segment[], rightStart = parts.length): s
   }).join("");
 }
 
-function contextPart(ctx: ExtensionContext, paint: Paint): ContextPart | undefined {
-  const usage = ctx.getContextUsage();
+function contextPart(ctx: ExtensionContext, usage: FooterView["usage"], theme: Theme):
+  { full: Segment; compact: Segment } | undefined {
   const limit = usage?.contextWindow ?? ctx.model?.contextWindow;
   if (!limit) return undefined;
   const window = formatWindow(limit);
-  if (usage?.percent == null) return { label: paint("dim", `? of ${window}`), meter: "" };
+  const track = color(theme, "contextTrack", "customMessageBg");
+  const trackInk = color(theme, "contextText", "text");
+  if (usage?.percent == null) {
+    const unknown = segment(theme, `? · ${window}`, track, trackInk);
+    unknown.face += theme.style(RightCap, { fg: track });
+    return { full: unknown, compact: unknown };
+  }
 
-  const percent = Math.round(usage.percent);
-  const color = percent >= ContextError ? "error" : percent >= ContextWarning ? "warning" : "accent";
-  const units = Math.round(Math.max(0, Math.min(100, usage.percent)) * MeterCells * 8 / 100);
-  const fill = "█".repeat(Math.floor(units / 8)) + PartialCell[units % 8];
-  const meter = paint(color, fill) + paint("dim", "·".repeat(MeterCells - fill.length));
-  return { label: paint(color, `${percent}% of ${window}`), meter };
+  const meter = contextMeter(usage.percent, window);
+  const role = meter.tone === "error" ? "contextError" :
+    meter.tone === "warning" ? "contextWarning" : "contextFill";
+  const fill = color(theme, role, meter.tone);
+  const filledInk = color(theme, "contextFillText", "toolPendingBg");
+  // Powerline uses the segment background for the left triangle. Both ends of the battery
+  // take the fill color, independently of where the fill meets the track.
+  const battery = (body: string): Segment => ({
+    background: fill, face: body + theme.style(RightCap, { fg: fill }),
+  });
+  const filled = (text: string) => theme.style(text, { fg: filledInk, bg: fill, bold: true });
+  const face = filled(meter.filled) + theme.style(meter.fraction, { fg: fill, bg: track }) +
+    theme.style(meter.track, { fg: trackInk, bg: track, bold: true });
+  return { full: battery(face), compact: battery(filled(` ${meter.label} `)) };
 }
 
 // The right side uses the dark-to-light red ramp from the personal Monty tmux theme.
-function sessionParts(ctx: ExtensionContext, branch: string | null, theme: Theme): Segment[] {
-  const parts: Segment[] = [];
-  if (branch) parts.push(segment(theme, ` ${clipLeft(branch, MaxBranchCells)}`, "thinkingXhigh", "text"));
-  parts.push(segment(theme, ctx.model?.id ?? "no-model", "mdHeading", "toolPendingBg"));
+function sessionParts(ctx: ExtensionContext, theme: Theme): Segment[] {
+  const ink = color(theme, "text", "toolPendingBg");
+  const parts = [segment(theme, ctx.model?.id ?? "no-model", color(theme, "model", "mdHeading"), ink)];
   if (ctx.model?.reasoning && ctx.thinkingLevel) {
-    parts.push(segment(theme, ctx.thinkingLevel === "off" ? "thinking off" : ctx.thinkingLevel,
-      "searchMatchText", "toolPendingBg"));
+    const level = ctx.thinkingLevel === "off" ? "thinking off" : ctx.thinkingLevel;
+    parts.push(segment(theme, level, color(theme, "thinking", "searchMatchText"), ink, true));
   }
   return parts;
 }
 
-// The gap between the two sides, with the session name as a pointed block centred on the line
-// when it fits with room to spare on both sides.
-function middleBand(theme: Theme, name: string | undefined, gap: number, leftWidth: number,
-  innerWidth: number): Segment {
-  const background = theme.colors.customMessageBg;
-  const fill = (cells: number) => theme.bg("customMessageBg", " ".repeat(cells));
-  const label = name ?
-    truncateToWidth(replaceControlCharacters(stripTerminalSequences(name)).trim(), MaxSessionCells) : "";
-  const blockWidth = visibleWidth(label) + 2 + 2 * SeamWidth;
-  if (!label || blockWidth + 2 * MinGap > gap) return { background, face: fill(gap) };
-  const centred = Math.floor((innerWidth - blockWidth) / 2) - leftWidth;
-  const before = Math.max(MinGap, Math.min(gap - blockWidth - MinGap, centred));
-  const paper = theme.colors.accent;
-  const block = theme.style(LeftArrow, { fg: paper, bg: background }) +
-    theme.style(` ${label} `, { fg: theme.colors.toolPendingBg, bg: paper }) +
-    theme.style(RightArrow, { fg: paper, bg: background });
-  return { background, face: fill(before) + block + fill(gap - before - blockWidth) };
+// Keep the gap between Powerline groups. The star stays on the terminal's centre line until
+// a group pushes it aside. Drop the stripes, then the star, before taking a cell from a label.
+function middleBand(theme: Theme, width: number, left: number, gap: number): Segment {
+  const background = color(theme, "band", "customMessageBg");
+  const fill = (cells: number) => theme.style(" ".repeat(cells), { bg: background });
+  const blue = color(theme, "canton", "selectedBg");
+  const white = color(theme, "star", "text");
+  const badge = theme.style(LeftArrow, { fg: blue, bg: background }) +
+    theme.style(" ★ ", { fg: white, bg: blue, bold: true }) +
+    theme.style(RightArrow, { fg: blue, bg: background });
+  const badgeWidth = visibleWidth(badge);
+  const spare = gap - badgeWidth;
+  if (spare < 2 * MinGap) return { background, face: fill(gap) };
+
+  const centre = Math.floor((width - badgeWidth) / 2) - left;
+  const before = Math.max(MinGap, Math.min(centre, spare - MinGap));
+  const after = spare - before;
+  const red = theme.style("━━━", { fg: color(theme, "stripe", "borderAccent"), bg: background });
+  const light = theme.style("━━", { fg: white, bg: background });
+  const stripeWidth = visibleWidth(red + light);
+  if (Math.min(before, after) < stripeWidth + MinGap) {
+    return { background, face: fill(before) + badge + fill(after) };
+  }
+  const face = fill(before - stripeWidth) + red + light + badge + light + red +
+    fill(after - stripeWidth);
+  return { background, face };
 }
 
 /** Replaces pi's footer with one line: extension statuses left, session facts right. */
@@ -163,46 +181,60 @@ export default function footer(pi: ExtensionAPI): void {
     if (!ctx.hasUI) return;
 
     ctx.ui.setFooter((tui, theme, footerData) => {
-      const paint: Paint = (color, text) => theme.fg(color, text);
-      const contextChip = (text: string) => segment(theme, text, "selectedBg", "text");
-      const stopWatching = footerData.onBranchChange(() => tui.requestRender());
+      const view: FooterView = {
+        tui, theme, cwd: ctx.sessionManager.getCwd(), branch: footerData.getGitBranch(),
+      };
+      const stopWatching = footerData.onBranchChange(() => {
+        view.branch = footerData.getGitBranch();
+        tui.requestRender();
+      });
       const ownRepaint = () => tui.requestRender();
       repaint = ownRepaint;
+      pi.events.emit("montifier:footer", view);
 
       return {
         dispose() {
           stopWatching();
-          if (repaint === ownRepaint) repaint = undefined;
+          if (repaint === ownRepaint) {
+            repaint = undefined;
+            pi.events.emit("montifier:footer", undefined);
+          }
         },
         invalidate() {},
         render(width: number): string[] {
           const statuses = footerData.getExtensionStatuses();
+          view.mcp = statuses.get("mcp");
+          view.usage = ctx.getContextUsage();
           const left = statusParts(statuses, theme);
           const leftWidth = groupWidth(left);
           const inset = Math.min(EdgePadding, Math.max(0, Math.floor((width - 1) / 2)));
           const pad = " ".repeat(inset);
           const innerWidth = width - 2 * inset;
           const rightBudget = innerWidth - leftWidth - (left.length ? MinGap : 0);
-          const right = sessionParts(ctx, footerData.getGitBranch(), theme);
-          const context = contextPart(ctx, paint);
-          if (context) right.push(contextChip(context.meter ? `${context.meter} ${context.label}` : context.label));
-          // Reserve the other fields first. If even a short tail won't fit, omit the path.
-          const pathCells = Math.min(MaxPathCells, rightBudget - groupWidth(right) - SeamWidth - 2);
-          if (pathCells >= 3) {
-            const directory = shortDirectory(ctx.sessionManager.getCwd());
-            right.unshift(segment(theme, clipLeft(directory, pathCells), "borderAccent", "searchMatchText"));
-          }
+          const right = sessionParts(ctx, theme);
+          const context = contextPart(ctx, view.usage, theme);
+          if (context) right.push(context.full);
           while (right.length > 1 && groupWidth(right) > rightBudget) right.shift();
           // On narrow terminals drop the graphic before the number; never hide a pending review for it.
-          if (context && groupWidth(right) > rightBudget) right[0] = contextChip(context.label);
+          if (context && groupWidth(right) > rightBudget) right[0] = context.compact;
           if (groupWidth(right) > rightBudget) right.length = 0;
-          const gap = innerWidth - leftWidth - groupWidth(right);
+          // Reserve the other fields first. Fit the name into the remaining space next to MODE.
+          const room = innerWidth - leftWidth - groupWidth(right) - MinGap - SeamWidth - 2;
+          const name = replaceControlCharacters(stripTerminalSequences(pi.getSessionName() ?? "")).trim();
+          if (name && room >= 3) {
+            const label = truncateToWidth(name, Math.min(MaxSessionCells, room));
+            left.splice(statuses.has(LeadStatus) ? 1 : 0, 0,
+              segment(theme, label, color(theme, "session", "accent"),
+                color(theme, "text", "toolPendingBg"), true));
+          }
+          const leftCells = groupWidth(left);
+          const gap = innerWidth - leftCells - groupWidth(right);
           if (gap < 0) {
             const pending = statuses.get("permission-focus");
-            const priority = pending ? segment(theme, pending, "warning", "toolPendingBg", true).face : powerline(theme, left);
+            const priority = pending ? reviewSegment(theme, pending).face : powerline(theme, left);
             return [pad + truncateToWidth(priority, innerWidth) + pad];
           }
-          const band = middleBand(theme, pi.getSessionName(), gap, leftWidth, innerWidth);
+          const band = middleBand(theme, innerWidth, leftCells, gap);
           return [pad + powerline(theme, [...left, band, ...right], left.length + 1) + pad];
         },
       };

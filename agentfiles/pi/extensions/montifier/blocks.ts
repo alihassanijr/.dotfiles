@@ -11,6 +11,16 @@ import {
 import { extensionColor } from "../../shared/theme.ts";
 import { diffRows } from "./diff.ts";
 import type { FileReview } from "./file-review.ts";
+import { showThinking } from "./vim/compat.ts";
+
+// Only the renderer knows which rows a box occupies. Its fold action returns the header row
+// relative to this chat component, or undefined for plain text and the gaps between boxes.
+type Fold = (row: number, open: boolean) => number | undefined;
+const Folds = new WeakMap<Component, Fold>();
+
+export function foldBox(item: Component, row: number, open: boolean): number | undefined {
+  return Folds.get(item)?.(row, open);
+}
 
 const FileTools = new Set(["read", "write", "edit"]);
 // Pi marks each message as a prompt zone, so Pi can jump between messages. The box keeps them.
@@ -165,6 +175,17 @@ function toolRenderer(item: ToolExecutionComponent, theme: Theme,
   const failed = () =>
     (Reflect.get(item, "result") as { isError?: boolean } | undefined)?.isError === true;
 
+  // Pi's normal unexpanded preview can still be many rows. A Vim fold hides it entirely,
+  // but never changes the source rendered separately in the permission review panel.
+  let collapsed = false;
+  let header: number | undefined;
+  Folds.set(item, (row, open) => {
+    if (header === undefined || row < header) return undefined;
+    collapsed = !open;
+    if (open) item.setExpanded(true);
+    return header;
+  });
+
   // For each drawn row, the row of Pi's own rendering it shows, so clicks reach the right place.
   let rowMap: (number | undefined)[] | undefined;
   let cached: {
@@ -181,11 +202,12 @@ function toolRenderer(item: ToolExecutionComponent, theme: Theme,
       Reflect.get(item, "result") === undefined;
     const focus = callId ? reviews.focus(callId) : undefined;
     const broken = failed();
-    const key = [width, reviewing, folded, focus?.created, focus?.hidden, broken].join(":");
+    const key = [width, reviewing, folded, collapsed, focus?.created, focus?.hidden, broken].join(":");
     if (cached?.source === source && cached.key === key) {
       rowMap = cached.map;
       return cached.rows;
     }
+    header = undefined;
     let rows: readonly string[] = source;
     let map: (number | undefined)[] | undefined;
     try {
@@ -196,11 +218,12 @@ function toolRenderer(item: ToolExecutionComponent, theme: Theme,
         // Under review the panel shows the body; the box here keeps only its header, marked
         // minimized, as does every other shrunk call.
         const shrunk = reviewing || folded;
-        const lit = tool === "edit" && !shrunk ?
+        const lit = tool === "edit" && !shrunk && !collapsed ?
           highlightEdit(source, item, theme, filePath()) : source;
         const shaded = shade(lit, theme, broken, FileTools.has(tool));
         const parts = split(shaded, theme);
-        const body = shrunk ? [] : parts.body;
+        header = parts.spacer;
+        const body = shrunk || collapsed ? [] : parts.body;
         const color = focus ? frameColor(theme, focus.created, focus.hidden) : undefined;
         const border = color ?? (broken ?
           extensionColor(theme, "montifier.tool.failedBorder", "error") :
@@ -208,9 +231,10 @@ function toolRenderer(item: ToolExecutionComponent, theme: Theme,
         const title = color && parts.title ? ink(parts.title, color, theme) : parts.title;
         const spacerRows = shaded.slice(0, parts.spacer);
         rows = [...spacerRows, ...frame(theme, {
-          width, border, bold: focus?.hidden ?? false, title: title || undefined,
+          width, border, bold: focus?.hidden ?? false, title: title || (collapsed ? tool : undefined),
           footer: shrunk ? theme.style("minimized", { fg: border }) : undefined,
-          rows: body.map((index) => shaded[index]),
+          rows: collapsed && !shrunk ? [theme.fg("muted", " folded · zR open")] :
+            body.map((index) => shaded[index]),
         })];
         map = [...spacerRows.map((_, index) => index), parts.header, ...body, undefined];
       }
@@ -298,6 +322,13 @@ function assistantRenderer(item: AssistantMessageComponent, theme: Theme): Compo
     child: Component; top: number; height: number; boxed: boolean; sides: boolean; start: number;
   }
   let layout: Block[] = [];
+  Folds.set(item, (row, open) => {
+    const runs = layout.filter((block) => block.child instanceof MouseRegion);
+    const run = runs.findIndex((block) => row >= block.top && row < block.top + block.height);
+    if (run < 0 || !showThinking(item, run, open)) return undefined;
+    cached = undefined;
+    return runs[run].top;
+  });
   let cached: {
     width: number; parts: (readonly string[])[]; rows: readonly string[]; layout: Block[];
   } | undefined;

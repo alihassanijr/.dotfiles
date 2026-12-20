@@ -17,13 +17,15 @@ Under the logo is a quick report (`report.ts`), refreshed at most every 3 second
 (the instruction files in the system prompt), `[Memory]` (one line per GLOBAL layer, project and
 PATH, colored `ext.three-level-memory.{global,project,path}`, as `/refresh-memory` prints them),
 `[Skills]` (loaded ones in the success color on their own line: auto-loaded, run with `/skill:`,
-or read by the model on this branch; then the rest) and `[Extensions]`. `settings.json` sets
+or successfully read by the model on this branch; then the rest) and `[Extensions]`.
+`settings.json` sets
 `quietStartup: "header"`, so Pi's own list does not repeat it. `/info` shows the logo and the
 report as a notification.
 
-With the `monty` theme, Montifier sets the running terminal's canvas to navy (`#08182C`) with
-OSC 11; tmux 3.7-ap1 applies this to the emitting pane. On normal shutdown it resets the
-background to the terminal default with OSC 111. No Alacritty CLI is needed. If a forced kill
+With the `monty` theme, Montifier sets the running terminal's canvas to deep navy (`#071425`)
+with OSC 11. The workspace panel uses dark Old Glory Red (`#1B040A`) with white rules, headings
+and stars. tmux 3.7-ap1 applies the canvas to the emitting pane. On normal shutdown Pi resets
+the background to the terminal default with OSC 111. No Alacritty CLI is needed. If a forced kill
 prevents cleanup, `printf '\033]111\007'` in that pane resets it. Both Alacritty configs use
 [JetBrainsMono Nerd Font Mono](../../../../README.md#resources); their normal background and
 opacity are unchanged.
@@ -56,8 +58,11 @@ border, and a blank row between calls. The border is `ext.montifier.tool.border`
 gets `ext.montifier.tool.failedBorder` and its output on a faint red
 (`ext.montifier.code.rejectedBg`); the reason after its last blank row stays on the canvas. File
 previews sit on the code background (`ext.montifier.code.bg`); a painted row lends its
-background to the border cells beside it, so no canvas shows between border and code. Clicks
-inside a box reach the rows they show.
+background to the border cells beside it, so no canvas shows between border and code.
+
+In fullscreen, clicks are disabled throughout Pi, including links, the composer, menus and
+permission dialogs. Wheel events still scroll and a left-button drag still selects text. This
+is independent of whether the [workspace panel](../montifier-panel/README.md) is enabled.
 
 Pi previews a write as the new file content, highlighted by file type. Pi 1.10 draws an edit's
 diff without syntax colors; Montifier redraws the same diff lines, in the panel and the
@@ -108,6 +113,7 @@ fullscreen mode. Only a theme that defines `ext.montifier.vim.canvas` changes th
 | `gg` / `G`, `H M L` | Ends of the conversation, top, middle and bottom of the view |
 | `w b e`, `W B E`, `0 ^ $` | Words, WORDs, line start and end |
 | `J` / `K` | Next message (or tool call); `K` goes to the start of the current one first |
+| `zM` / `zR` | Fold or open just the thinking or tool box at the cursor; land on its header |
 | `/` `?`, `n` `N` | Search forward or back with a Vim pattern, repeat |
 | Space | Hide the search highlights; `n` and `N` continue and show them again |
 | Up / Down (search line) | Earlier patterns starting with what is typed; `vimSearchHistory` in `config.json` (default 100, at most 10000), kept while Pi runs |
@@ -115,6 +121,10 @@ fullscreen mode. Only a theme that defines `ext.montifier.vim.canvas` changes th
 | `v`, `V`, `Ctrl+V`, `o`, `y`; `yy`, `Y` | Select by character, line or block, swap ends, copy; copy lines |
 | `i` | Edit the user message or answer under the cursor (elsewhere: back to the prompt) |
 | `u`, `Ctrl+R` | Undo and redo message edits |
+
+The workspace panel hides while Vim mode is active. In normal mode, folding a thinking run
+leaves the answer and other runs alone. The same keys in a file review still control only the
+review preview.
 
 Counts work as in Vim (`5j`, `3J`, `2n`, `10G`). The cursor stays 5 rows from the edges, as
 `scrolloff=5` in the vimrc; the wheel still scrolls, and the cursor follows on the next key.
@@ -137,10 +147,10 @@ transcript shows the edit, also after a restart or a branch switch. Only text ch
 thinking and tool calls stay. Editing waits until a response finishes. `u` and `Ctrl+R` undo
 and redo edits, up to 100, kept in `<session file>.vim-edits.json`.
 
-Pi internals used: the transcript's scroll view, the message components' entry ids and a user
-message's text, and the session manager's `appendContextEdit`, all in `vim/compat.ts`. If a Pi
-upgrade moves them, Vim mode falls back to a status line saying so, or `i` returns to the
-prompt; it does not break Pi.
+`vim/compat.ts` uses Pi internals for the transcript scroll view, per-run thinking visibility,
+message IDs and text, and the session manager's `appendContextEdit`. `mouse.ts` intercepts the
+fullscreen renderer's non-wheel mouse handler because Pi routes it before extension listeners.
+Check both when upgrading Pi.
 
 A permission prompt that arrives in Vim mode waits: `montifier-permission-focus` holds it, and the footer
 says `leave Vim mode to review`. Leaving Vim mode counts as a keystroke: with an empty editor the

@@ -4,6 +4,28 @@ import { homedir } from "node:os";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { extensionColor } from "./theme.ts";
 
+export interface InlineNote {
+  title: string;
+  bytes: number;
+}
+
+export interface MemoryReport {
+  loadDetails: readonly string[];
+  projects: readonly string[];
+  pins: readonly string[];
+  notes: readonly InlineNote[];
+  refreshedAt?: number;
+  skills: readonly string[];
+}
+
+// The header, /info and the side panel read the same snapshot from three-level-memory.
+export const MemorySlot = Symbol.for("three-level-memory.report");
+
+export function memoryReport(): MemoryReport | undefined {
+  const read = (globalThis as Record<symbol, unknown>)[MemorySlot];
+  return typeof read === "function" ? read() as MemoryReport : undefined;
+}
+
 export function tilde(file: string): string {
   const home = homedir();
   return file === home ? "~" : file.startsWith(home + "/") ? `~${file.slice(home.length)}` : file;

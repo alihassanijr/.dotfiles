@@ -24,6 +24,8 @@ export type Command =
   | { kind: "visual"; line: boolean }
   // `Ctrl+V`: select a block, the same columns on every row.
   | { kind: "visualBlock" }
+  // `zM` and `zR` affect the box at the cursor, not the whole transcript.
+  | { kind: "fold"; open: boolean }
   // `yy` copies `count` lines from the cursor down.
   | { kind: "yankLines"; count: number }
   // `u` and `Ctrl+R`: undo and redo message edits.
@@ -49,7 +51,7 @@ const MaxCount = 9999;
 
 export class VimKeys {
   private count = "";
-  private prefix: "g" | "y" | undefined;
+  private prefix: "g" | "y" | "z" | undefined;
 
   // What is typed but not complete yet, for the mode label: `12`, `g`, `3g`.
   get pending(): string {
@@ -71,6 +73,12 @@ export class VimKeys {
         return undefined;
       }
       return { kind: "exit" };
+    }
+
+    if (this.prefix === "z") {
+      this.reset();
+      if (key === "M" || key === "R") return { kind: "fold", open: key === "R" };
+      return undefined;
     }
 
     if (this.prefix === "y") {
@@ -95,7 +103,7 @@ export class VimKeys {
       this.count = String(Math.min(MaxCount, Number(this.count + key)));
       return undefined;
     }
-    if (key === "g" || key === "y") {
+    if (key === "g" || key === "y" || key === "z") {
       this.prefix = key;
       return undefined;
     }

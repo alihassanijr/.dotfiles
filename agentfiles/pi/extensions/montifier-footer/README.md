@@ -4,19 +4,22 @@
 One Powerline-style line in place of Pi's built-in three:
 
 ```text
-MODE > MCP > memory >      < session name >      < directory < branch < model < thinking < context
+MODE > session name > pending reviews >      ━━━< ★ >━━━      < model < thinking < context
 ```
 
-- Left: the texts extensions set with `ctx.ui.setStatus()`, the permission mode first, then
-  pending permission reviews. With the `monty` theme the mode is green for `MANUAL`, purple for
-  `AUTO-EDIT` and red for `AUTO-RUN`; `(OFF)` after an automatic mode means the engine has not
-  taken paranoia-blues' reviewer, so every ask goes to you. Selected memory projects appear as
-  `▤ mem:`, pinned ones in bold.
-- Middle: the session name, if set (`/name`), centered in the gap between the two sides.
-- Right: where the session runs and what it runs on: directory, Git branch, model, thinking
-  level, context meter. No token counts, no cost. The context meter turns amber at 70% and red
-  at 90%.
+* Left: permission mode, session name (`/name`), pending permission reviews and other statuses.
+  `MANUAL` uses white text on deep blue, `AUTO-EDIT` dark blue on silver gray and `AUTO-RUN`
+  white on burgundy. `(OFF)` means the reviewer hasn't registered.
+* Center: the same dark navy band in every mode, with a white star on blue flanked by red
+  and white stripes. The star stays centered in the pane when possible. Only spare space is
+  used: the stripes disappear first, then the star.
+* Right: model, thinking level and a context meter with `40% · 200k` inside it. The left tip
+  and rounded right cap match the fill: mint, amber at 70%, red at 90%. The label is navy
+  over the fill and white over the slate blue track. Narrow panes keep the label without the
+  graphic. If nothing else fits, the pending permission status takes priority.
 
-The arrows point toward the center. A line too narrow for both sides drops the session name
-first, then parts of the right side, the directory first; long paths shorten from the left. If
-nothing else fits, the pending permission status takes priority.
+The blue session block and red model and thinking blocks stay the same across modes.
+The footer palette lives in `ext.montifier-footer.*` in `../../themes/monty.json`.
+
+The [Montifier panel](../montifier-panel/README.md) shows memory, MCP, directory and Git branch.
+These stay out of the footer even when the panel is hidden or off.

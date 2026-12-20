@@ -7,12 +7,15 @@ import {
 import {
   type Component, type Container, stripTerminalSequences,
 } from "@earendil-works/pi-tui";
+import { foldBox } from "../blocks.ts";
 import { blankFrame } from "./content.ts";
 import type { Block, TextDocument } from "./motion.ts";
 
 export type BlockKind = "user" | "assistant" | "tool" | "other";
 
 export interface TranscriptBlock extends Block {
+  // Unlike the first row with text, this includes Pi's leading spacer and any empty border.
+  top: number;
   kind: BlockKind;
   component: Component;
 }
@@ -90,10 +93,17 @@ export class Transcript implements TextDocument {
       const end = offset + height;
       let row = offset;
       while (row < end && this.text(row).trim() === "") row++;
-      if (row < end) blocks.push({ row, end, kind: kindOf(item), component: item });
+      if (row < end) blocks.push({ top: offset, row, end, kind: kindOf(item), component: item });
       offset = end;
     }
     return blocks;
+  }
+
+  fold(row: number, open: boolean): number | undefined {
+    const block = this.blocks().find((item) => row >= item.top && row < item.end);
+    if (!block) return undefined;
+    const header = foldBox(block.component, row - block.top, open);
+    return header === undefined ? undefined : block.top + header;
   }
 
   blockAt(row: number): TranscriptBlock | undefined {
