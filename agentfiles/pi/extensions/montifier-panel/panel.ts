@@ -42,3 +42,27 @@ export function catalog(tools: readonly CatalogTool[]): string[] {
   return [...counts].sort(([first], [second]) => first.localeCompare(second))
     .map(([name, count]) => `${name} (${count})`);
 }
+
+const CatalogMaxAgeMs = 3_000;
+
+// Discovery can change the local tool list without a panel event. Check on redraw, not on
+// a timer, and refresh immediately when Pi's status gives way to our server count.
+export function panelCatalog(getTools: () => readonly CatalogTool[]) {
+  let servers: string[] = [];
+  let expiresAt = 0;
+  let hadStatus = false;
+
+  return {
+    read(status: string | undefined, now = performance.now()): string[] {
+      if (now >= expiresAt || (hadStatus && !status)) {
+        servers = catalog(getTools());
+        expiresAt = now + CatalogMaxAgeMs;
+      }
+      hadStatus = Boolean(status);
+      return servers;
+    },
+    invalidate(): void {
+      expiresAt = 0;
+    },
+  };
+}

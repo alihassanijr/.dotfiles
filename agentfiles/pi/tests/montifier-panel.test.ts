@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { catalog, cycle, refreshTime, toggle } from "../extensions/montifier-panel/panel.ts";
+import { catalog, cycle, panelCatalog, refreshTime, toggle } from "../extensions/montifier-panel/panel.ts";
 import { SkillUsage } from "../shared/skill-usage.ts";
 
 test("hidden is one step from brief; off cannot be reopened with the cycle key", () => {
@@ -31,6 +31,38 @@ test("the MCP catalog counts exposed server tools, not withdrawn or unrelated to
     { sourceInfo, exposure: "direct" },
     { sourceInfo: { source: "local" }, namespace, exposure: "direct" },
   ]), ["docs (2)"]);
+});
+
+const DocsTool = {
+  sourceInfo: { source: "builtin", path: "builtin:mcp" },
+  namespace: { name: "mcp__docs" },
+  exposure: "deferred",
+};
+
+test("an empty MCP snapshot expires on redraw without switching panel modes", () => {
+  const tools: typeof DocsTool[] = [];
+  const cache = panelCatalog(() => tools);
+  const empty = cache.read(undefined, 0);
+  assert.deepEqual(empty, []);
+
+  tools.push(DocsTool);
+  assert.equal(cache.read(undefined, 2999), empty);
+  assert.deepEqual(cache.read(undefined, 3000), ["docs (1)"]);
+
+  // A real withdrawal must reach the panel too, not leave a last-known-good count forever.
+  tools.length = 0;
+  assert.deepEqual(cache.read(undefined, 6000), []);
+});
+
+test("clearing MCP status and finishing discovery both bypass a fresh snapshot", () => {
+  const tools: typeof DocsTool[] = [];
+  const cache = panelCatalog(() => tools);
+  assert.deepEqual(cache.read("connecting", 0), []);
+  tools.push(DocsTool);
+  assert.deepEqual(cache.read(undefined, 1), ["docs (1)"]);
+  tools.push({ ...DocsTool, namespace: { name: "mcp__search" } });
+  cache.invalidate();
+  assert.deepEqual(cache.read(undefined, 2), ["docs (1)", "search (1)"]);
 });
 
 test("a skill read counts only once its own successful result arrives", () => {

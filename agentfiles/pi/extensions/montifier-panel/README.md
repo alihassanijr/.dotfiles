@@ -16,8 +16,11 @@ it without changing line wraps or taking keyboard focus.
 * **Detailed** adds Pi's context estimate, the local date and time of the last memory refresh,
   tool counts per MCP namespace and inlined note sizes. Refresh means the prompt memory was
   rebuilt, including on `/reload`, not that a note changed. Sizes are UTF-8 bytes of the note
-  body in the prompt, not tokens or file sizes. Both views use Pi's local tool catalog, excluding
-  hidden tools. Use `/mcp` to check sign-in; listing tools isn't a login test.
+  body in the prompt, not tokens or file sizes.
+
+Both views count non-hidden tools in Pi's local catalog. The first redraw after three seconds
+refreshes the count, as does the transition from Pi's MCP status to the server count. The panel
+doesn't poll servers. Use `/mcp` to check sign-in; listing tools isn't a login test.
 
 The panel mounts when `montifier-footer` supplies the TUI. Switching the panel off does not put
 these fields back in the footer. Colors come from `ext.montifier-panel.*` in the Monty theme.

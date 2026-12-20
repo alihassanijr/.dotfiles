@@ -10,7 +10,7 @@ import { clipLeft, frame, paint } from "../../shared/review-panel/panel.ts";
 import { extensionColor } from "../../shared/theme.ts";
 import type { FooterView } from "../montifier-footer/index.ts";
 import { transcriptView } from "../montifier/vim/compat.ts";
-import { catalog, cycle, type PanelMode, refreshTime, toggle } from "./panel.ts";
+import { cycle, panelCatalog, type PanelMode, refreshTime, toggle } from "./panel.ts";
 
 const Width = 46;
 const LabelWidth = 9;
@@ -44,8 +44,8 @@ function starred(caption: string, width: number): string {
   return caption;
 }
 
-function draw(view: FooterView, width: number, detailed: boolean, tools: string[],
-  showShortcutHint: boolean): string[] {
+function draw(view: FooterView, width: number, detailed: boolean,
+  catalog: ReturnType<typeof panelCatalog>, showShortcutHint: boolean): string[] {
   const { theme, tui, usage } = view;
   // Never draw over the composer, a permission dialog or the file preview above it.
   const height = transcriptView(tui)?.viewportHeight ?? 0;
@@ -94,6 +94,7 @@ function draw(view: FooterView, width: number, detailed: boolean, tools: string[
   const skills = memory?.skills.map(plain).join(", ") || "—";
   field("Skills", theme.style(skills, { fg: value }), compact ? 1 : 2);
   const status = view.mcp && plain(view.mcp).replace(/^🔌\s*MCP:\s*/, "");
+  const tools = catalog.read(status);
   const summary = tools.length === 1 ? "1 server with tools" : `${tools.length} servers with tools`;
   field("MCP", theme.style(status || summary, { fg: value }), compact ? 1 : 2);
 
@@ -137,7 +138,7 @@ export default function montifierPanel(pi: ExtensionAPI): void {
   let view: FooterView | undefined;
   let overlay: OverlayHandle | undefined;
   let unsubscribe: (() => void) | undefined;
-  let tools: string[] = [];
+  const catalog = panelCatalog(() => pi.getAllTools());
 
   function remove(): void {
     overlay?.hide();
@@ -153,11 +154,11 @@ export default function montifierPanel(pi: ExtensionAPI): void {
       overlay?.setHidden(true);
       return;
     }
-    // Both views use the local catalog. No server requests or tool scans on redraw.
-    tools = catalog(pi.getAllTools());
+    // Both views share the local catalog. Recount immediately on opening or switching views.
+    catalog.invalidate();
     overlay ??= tui.showOverlay({
-      render: (width) => draw(mounted, width, mode === "detailed", tools, showShortcutHint),
-      invalidate() {},
+      render: (width) => draw(mounted, width, mode === "detailed", catalog, showShortcutHint),
+      invalidate: catalog.invalidate,
     }, { anchor: "top-right", margin: { right: 1 }, width: Width, nonCapturing: true });
     overlay.setHidden(false);
     tui.requestRender();
@@ -180,7 +181,7 @@ export default function montifierPanel(pi: ExtensionAPI): void {
     if (pending.length) {
       void Promise.allSettled(pending.map(({ ready }) => ready)).then(() => {
         if (!view || vim || mode === "off" || mode === "hidden") return;
-        tools = catalog(pi.getAllTools());
+        catalog.invalidate();
         view.tui.requestRender();
       });
     }
