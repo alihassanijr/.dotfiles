@@ -95,11 +95,14 @@
     "external_directory_write": {
       "*": "ask",
       // No writes to home's dot-directories (Pi's own files included), except dotfiles repos,
-      // memory and scratch, which ask as usual.
+      // memory, scratch, skills and Claude transcripts, which ask as usual.
       "~/.*": "deny",
       "~/.dotfiles*": "ask",
       "~/.pi/agent/memory/*": "ask", "~/.pi/agent/memory-projects/*": "ask",
       "~/.pi/agent/memory-paths/*": "ask", "~/.pi/agent/scratch/*": "ask",
+      "~/.pi/agent/skills/*": "ask",
+      // The migration reader's path arguments are checked for both reads and writes.
+      "~/.claude/projects/*.jsonl": "ask",
 
       // System directories, after the exceptions above: a link out of one still lands here.
       "/etc/*": "deny", "/usr/*": "deny", "/bin/*": "deny", "/sbin/*": "deny",

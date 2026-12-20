@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { catalog, cycle, refreshTime, toggle } from "../extensions/montifier-panel/panel.ts";
-import { dragOnly } from "../extensions/montifier/mouse.ts";
 import { SkillUsage } from "../shared/skill-usage.ts";
 
 test("hidden is one step from brief; off cannot be reopened with the cycle key", () => {
@@ -47,21 +46,4 @@ test("a skill read counts only once its own successful result arrives", () => {
   usage.observe({ role: "toolResult", toolName: "read", toolCallId: "one", isError: false });
   usage.observe({ role: "user", content: '<skill name="gamma" location="skills/gamma/SKILL.md">' });
   assert.deepEqual([...usage.names], ["alpha", "gamma"]);
-});
-
-test("clicks and pointer motion are silent; a left drag keeps its origin and release", () => {
-  const positions: number[] = [];
-  const route = dragOnly((event) => positions.push(event.x));
-  for (const button of [0, 1, 2]) {
-    route({ button, x: 3, y: 2, release: false });
-    route({ button: button + 32, x: 3, y: 2, release: false });
-    route({ button, x: 3, y: 2, release: true });
-  }
-  route({ button: 35, x: 8, y: 2, release: false });
-  assert.deepEqual(positions, []);
-  route({ button: 0, x: 3, y: 2, release: false });
-  route({ button: 32, x: 7, y: 2, release: false });
-  route({ button: 32, x: 8, y: 2, release: false });
-  route({ button: 0, x: 8, y: 2, release: true });
-  assert.deepEqual(positions, [3, 7, 8, 8]);
 });

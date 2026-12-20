@@ -60,9 +60,10 @@ gets `ext.montifier.tool.failedBorder` and its output on a faint red
 previews sit on the code background (`ext.montifier.code.bg`); a painted row lends its
 background to the border cells beside it, so no canvas shows between border and code.
 
-In fullscreen, clicks are disabled throughout Pi, including links, the composer, menus and
-permission dialogs. Wheel events still scroll and a left-button drag still selects text. This
-is independent of whether the [workspace panel](../montifier-panel/README.md) is enabled.
+In fullscreen, only the mouse wheel is active. Clicks and drags do nothing, including on
+links, menus and permission dialogs. Use Vim mode to select and copy text. This is independent
+of whether the [workspace panel](../montifier-panel/README.md) is enabled. If Pi's separate
+wheel and mouse handlers aren't available, Montifier warns and leaves native input alone.
 
 Pi previews a write as the new file content, highlighted by file type. Pi 1.10 draws an edit's
 diff without syntax colors; Montifier redraws the same diff lines, in the panel and the
