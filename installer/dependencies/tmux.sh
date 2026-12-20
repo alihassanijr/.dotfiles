@@ -163,16 +163,14 @@ install_tmux() {
 
 configure_tmux() {
   # Tmux config files
-  if program_exists tmux; then
-    if [[ $IS_PERSONAL -eq 1 ]]; then
-      echo "Linking PERSONAL tmux config"
-      link_file "$THISDIR/rcfiles/tmux/tmux.personal.conf" "$HOMEDIR/.tmux.conf"
-    else
-      echo "Linking default (remote) tmux config"
-      link_file "$THISDIR/rcfiles/tmux/tmux.conf" "$HOMEDIR/.tmux.conf"
-    fi
-
-    mkdir -p $HOMEDIR/.config/
-    link_directory "$THISDIR/config/tmux" "$HOMEDIR/.config/tmux"
+  if [[ $IS_PERSONAL -eq 1 ]]; then
+    echo "Linking PERSONAL tmux config"
+    link_file "$THISDIR/rcfiles/tmux/tmux.personal.conf" "$HOMEDIR/.tmux.conf"
+  else
+    echo "Linking default (remote) tmux config"
+    link_file "$THISDIR/rcfiles/tmux/tmux.conf" "$HOMEDIR/.tmux.conf"
   fi
+
+  mkdir -p $HOMEDIR/.config/
+  link_directory "$THISDIR/config/tmux" "$HOMEDIR/.config/tmux"
 }

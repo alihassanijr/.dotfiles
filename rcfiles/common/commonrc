@@ -230,31 +230,6 @@ alias reset-term='stty sane'
 # git branch shorthand
 alias gbr='git branch --show-current'
 
-# because bureaucrats are here, a pain in my rear, getting used to it
-# and because there's two kinds of vibe coders: those with a conscience, and others.
-claude() {
-  CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS=1000000 \
-    CLAUDE_CODE_DISABLE_MOUSE_CLICKS=1 \
-    command claude \
-    --permission-mode manual \
-    --model "opus[1m]" \
-    --effort high \
-    --autocompact 1m \
-    --append-system-prompt "use tmnt skill, ALWAYS READ MEMORY.md" \
-    "$@"
-}
-claudef() {
-  CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS=1000000 \
-    CLAUDE_CODE_DISABLE_MOUSE_CLICKS=1 \
-    command claude \
-    --permission-mode manual \
-    --model "fable" \
-    --effort xhigh \
-    --autocompact 1m \
-    --append-system-prompt "use tmnt skill, ALWAYS READ MEMORY.md" \
-    "$@"
-}
-
 # kill current ssh agent process
 alias kssh='ssh-agent -k'
 

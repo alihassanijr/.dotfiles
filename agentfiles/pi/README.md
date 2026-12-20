@@ -1,9 +1,9 @@
 <!-- AI-generated. Verify against the code before trusting any claim here. -->
 # Pi setup
 
-Config for the [Pi](https://pi.dev) coding agent, installed into `~/.pi/agent` by
-`link_agentfiles` (`installer/configs.sh`). The binary is pinned in
-`installer/dependencies/pi.sh`.
+Config for the [Pi](https://pi.dev) coding agent. `ensure_pi` in `installer/deps.sh` checks
+for Pi and runs `configure_pi` through the shared `configure_dependency` helper.
+`installer/dependencies/pi.sh` pins the binary and links the config into `~/.pi/agent`.
 
 Nothing here has been run or type-checked yet. Do the first-run checks below before trusting it.
 

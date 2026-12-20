@@ -1,4 +1,4 @@
-.PHONY: install check test-claude-hooks test-pi
+.PHONY: install check test-pi
 
 WORKERS ?=
 BUILD_ONLY ?= 0
@@ -16,11 +16,6 @@ install:
 # Syntax-check every *.sh in the repo (bash/sh/zsh -n, picked from the shebang).
 check:
 	./installer/check.sh
-
-# Claude Code PreToolUse guard: decision tests, then per-call timing.
-test-claude-hooks:
-	sh agentfiles/claude/hooks/test_guard.sh
-	sh agentfiles/claude/hooks/time_guard.sh
 
 # Pi extension tests: offline, no Pi process or provider. Needs node with TypeScript support.
 test-pi:

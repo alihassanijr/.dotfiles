@@ -56,7 +56,7 @@ make WORKERS=8 install
 ## PROGRAMS
 
 - Built from source: make, m4, autoconf, automake, pkg-config, ncurses, gettext, coreutils, gnu-awk, gnu-grep, gnu-sed, watch, cmake, parallel, clang-format, tmux, vim, vifm, bash, zsh, htop, cmatrix.
-- Grabbed prebuilt (binary/dist): uv, fzf, bat, lsd, rg, tre, git-lfs, diff-so-fancy, node, claude, pi.
+- Grabbed prebuilt (binary/dist): uv, fzf, bat, lsd, rg, tre, git-lfs, diff-so-fancy, node, pi.
 - Brew only (skip in BUILD_ONLY): wget, zathura.
 
 ## RESOURCES
@@ -65,6 +65,11 @@ make WORKERS=8 install
 Extract the archive and install the `JetBrainsMonoNerdFontMono-` Regular, Bold, Italic, and
 BoldItalic `.ttf` files. Both Alacritty configs select this family; `resources/fonts.zip`
 contains the older Hack font, not JetBrains Mono.
+
+## LICENSE
+
+Original work in this repository is licensed under [MITNC-1.0](LICENSE).
+Bundled third-party code retains its own licenses and notices.
 
 ## NOTICE
 Use at your own risk.

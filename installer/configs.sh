@@ -64,15 +64,6 @@ link_git_config() {
   link_to_home "Git ignore" "rcfiles/git/gitignore" ".gitignore"
 }
 
-link_agentfiles() {
-  if program_exists "claude"; then
-    configure_claude
-  fi
-  if program_exists "pi"; then
-    configure_pi
-  fi
-}
-
 # Custom scripts
 link_custom_scripts() {
   # True color vifm

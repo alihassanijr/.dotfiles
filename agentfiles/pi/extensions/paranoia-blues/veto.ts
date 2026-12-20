@@ -3,8 +3,8 @@
 //
 // 1. No engine, no tools. When the permission engine is not loaded in this session, every tool
 //    call is blocked: without it nothing would ask.
-// 2. A shell command matching a rule below is blocked in every mode. These are the checks of the
-//    Claude guard (agentfiles/claude/hooks/guard.py) that the engine's wildcards cannot express.
+// 2. A shell command matching a rule below is blocked in every mode. These checks cover
+//    patterns that the engine's wildcards cannot express.
 //    Commands the user types with `!` are not checked.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

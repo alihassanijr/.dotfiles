@@ -234,6 +234,12 @@ configure_dependency() {
     dim "BUILD_ONLY set; skipping configuration of $DEP_NAME"
     return 0
   fi
+  # Alacritty can be a GUI-only install. Include Brew for this lookup, not for builds.
+  if [[ "$DEP_NAME" != "alacritty" ]] &&
+      ! PATH="$PATH:$BREWDIR/bin" program_exists "$DEP_NAME"; then
+    dim "$DEP_NAME not installed; skipping configuration."
+    return 0
+  fi
   echo "Configuring $DEP_NAME..."
   $CONFIGURATION_FUNCTION
 }
