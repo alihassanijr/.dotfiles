@@ -40,5 +40,5 @@ while an ask is parked.
 Offline queue checks (no Pi process or provider; from the dotfiles repo):
 
 ```sh
-node --test --test-reporter=spec agentfiles/pi/tests/permission-focus.test.ts
+node --test --test-reporter=spec agentfiles/pi/tests/montifier-permission-focus.test.ts
 ```

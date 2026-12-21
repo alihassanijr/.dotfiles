@@ -1,4 +1,5 @@
-// Browse submitted inputs with Up/Down; a typed prefix filters single-line history.
+// Save and restore drafts, and browse submitted inputs with Up/Down. A typed prefix filters
+// single-line history.
 import type { ExtensionAPI, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type EditorTheme, type TUI, visibleWidth } from "@earendil-works/pi-tui";
 import { MontifierEditor } from "../montifier/editor.ts";
@@ -64,12 +65,12 @@ class PrefixEditor extends MontifierEditor {
   }
 }
 
-export default function prefixHistory(pi: ExtensionAPI): void {
+export default function promptManagement(pi: ExtensionAPI): void {
   registerSavedPrompts(pi);
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     if (ctx.ui.getEditorComponent()) {
-      ctx.ui.notify("Prefix history skipped: another extension owns the editor.", "warning");
+      ctx.ui.notify("Up/Down recall skipped: another extension owns the editor.", "warning");
       return;
     }
     const recent: string[] = [];

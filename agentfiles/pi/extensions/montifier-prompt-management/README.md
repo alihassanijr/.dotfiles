@@ -1,4 +1,6 @@
-# Prefix history
+# Prompt management
+
+## Recall by prefix
 
 At the end of a single unwrapped line, press Up to recall the newest history entry starting
 with that text, including slash-command arguments. Up again finds an older match; Down walks
@@ -30,9 +32,25 @@ extension's plain Up/Down behavior.
 
 `Ctrl+S` in the composer saves the draft to a list kept per working directory, in Pi's session
 directory (`saved-prompts.json`), outside the session tree: `/tree`, new sessions and resumes keep
-it. A prompt saved again moves to the newest place. `/saved-prompts` lists them, newest first, and
-puts the chosen one into the composer. `config.json` sets the key (`savePromptKey`) and how many
-are kept (`savedPromptLimit`, default 20, at most 10000). Inside a tmux whose prefix is `C-s` (the
-remote config's), `Ctrl+S` never reaches Pi: pick another key there.
+it. Saving a prompt again moves it to the newest position. At the limit, saving a new prompt
+automatically evicts the oldest. Restoring a prompt does not change the order.
 
-Offline navigation checks: `node --test --test-reporter=spec agentfiles/pi/tests/prefix-history.test.ts`.
+`Ctrl+Shift+S` or `/saved-prompts` opens the picker, newest first. In the terminal:
+
+* Move with Up/Down or `j`/`k`. Enter restores the highlighted prompt without sending it.
+* Delete or Backspace asks for confirmation. Declining keeps the current selection. After deletion,
+  the nearest remaining prompt stays selected. Removing the last prompt closes the picker.
+* Esc closes the picker without replacing the draft.
+
+`config.json` sets the save and picker shortcuts (`savePromptKey` and `openSavedPromptsKey`) and
+how many prompts are kept (`savedPromptLimit`, default 20, at most 10000). If the terminal sends
+`Ctrl+Shift+S` as `Ctrl+S`, use `/saved-prompts` or change the picker shortcut.
+
+With the [remote tmux config](../../../../rcfiles/tmux/tmux.conf), press `Ctrl+S` twice to save.
+The first press activates the tmux prefix. The second runs `send-prefix`, forwarding `Ctrl+S` to Pi.
+
+Offline navigation checks from the dotfiles repo:
+
+```sh
+node --test --test-reporter=spec agentfiles/pi/tests/montifier-prompt-management.test.ts
+```

@@ -5,6 +5,7 @@
   "app.model.cycleForward": [],
   "app.model.cycleBackward": [],
   "app.thinking.cycle": [],
+  "tui.editor.deleteToLineEnd": [],
   "tui.altScreen.pageUp": ["pageUp", "ctrl+b"],
   "tui.altScreen.pageDown": ["pageDown", "ctrl+f"],
   "app.models.toggleProvider": [],

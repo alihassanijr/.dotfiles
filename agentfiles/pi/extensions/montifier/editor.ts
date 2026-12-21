@@ -11,8 +11,8 @@ const Heavy = (rule: string) => rule.replaceAll("─", "━");
 
 // One frame style for the composer, whatever the model or thinking level. Montifier sets it from
 // the theme; Pi's own border color is the fallback. Pi loads each extension separately, and
-// prefix-history builds the composer from its own copy of this module: keep the style in a
-// process-wide slot, not in a module variable.
+// montifier-prompt-management builds the composer from its own copy of this module: keep the
+// style in a process-wide slot, not in a module variable.
 const FrameSlot = Symbol.for("montifier.composer-frame");
 type FrameStyle = ((text: string) => string) | undefined;
 

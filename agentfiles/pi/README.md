@@ -28,7 +28,7 @@ Each extension and the theme describe themselves in their own README, linked bel
 | [`extensions/montifier-footer/`](extensions/montifier-footer/README.md) | `extensions/montifier-footer/` (one-line Powerline-style status bar) |
 | [`extensions/montifier-panel/`](extensions/montifier-panel/README.md) | `extensions/montifier-panel/` (Ctrl+L workspace panel) |
 | [`extensions/montifier/`](extensions/montifier/README.md) | `extensions/montifier/` (header, message and tool boxes, review panel, Vim mode) |
-| [`extensions/montifier-prefix-history/`](extensions/montifier-prefix-history/README.md) | `extensions/montifier-prefix-history/` (Up/Down recall by typed prefix) |
+| [`extensions/montifier-prompt-management/`](extensions/montifier-prompt-management/README.md) | `extensions/montifier-prompt-management/` (prefix recall and saved prompts) |
 | [`extensions/montifier-session-manager/`](extensions/montifier-session-manager/README.md) | `extensions/montifier-session-manager/` (`/branch NAME`, `/copy-session PATH`: standalone copies of this session) |
 | [`themes/monty.json`](themes/README.md) | `themes/monty.json` (OG Blue / OG Red on the Vim GitHub Dark palette) |
 | `skills/tmnt/` | `skills/tmnt/` |
@@ -59,11 +59,14 @@ Machine-local, never tracked: `auth.json`, `mcp-auth.json`, `trust.json`, `sessi
   review. Neither path grants permission.
 - No engine, no tools: if the engine is not loaded, paranoia-blues blocks every tool call.
 
-## Prompt history
+## Prompt management
 
-Up/Down recall is [`montifier-prefix-history`](extensions/montifier-prefix-history/README.md). Ctrl+R (or
-`/history-search`) comes from the `pi-history-search` extension, the only one enabled from the
-Git suite pinned in `settings.json`.
+[`montifier-prompt-management`](extensions/montifier-prompt-management/README.md) handles Up/Down
+recall by prefix and saved drafts. `Ctrl+S` saves a draft. `Ctrl+Shift+S` or `/saved-prompts` opens
+the picker for the current working directory.
+
+`Ctrl+R` or `/history-search` searches the active branch through `pi-history-search`, the only
+extension enabled from the Git suite pinned in `settings.json`.
 
 ## MCP
 
