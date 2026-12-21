@@ -1,13 +1,15 @@
-// The fullscreen transcript as Vim mode reads and paints it: Pi's document container renders every
+// The transcript as Vim mode reads and paints it: Pi's document container renders every
 // transcript row, and this wrapper keeps those rows, their plain text, and the message blocks,
 // and lets Vim mode paint its cursor, matches and selection over them. Public Pi API only.
 import {
   AssistantMessageComponent, ToolExecutionComponent, UserMessageComponent,
 } from "@earendil-works/pi-coding-agent";
 import {
-  type Component, type Container, stripTerminalSequences,
+  type Component, type Container, getKeybindings, type OverlayHandle, type OverlayOptions,
+  ScrollView, stripTerminalSequences, type TUI,
 } from "@earendil-works/pi-tui";
-import { foldBox } from "../blocks.ts";
+import { foldBox, ZoneMarkers } from "../blocks.ts";
+import { regularTranscriptArea, transcriptView } from "./compat.ts";
 import { blankFrame } from "./content.ts";
 import type { Block, TextDocument } from "./motion.ts";
 
@@ -20,8 +22,8 @@ export interface TranscriptBlock extends Block {
   component: Component;
 }
 
-// Rows painted for the current frame; returns the rows to show.
-export type Painter = (rows: readonly string[], width: number) => readonly string[];
+// Fullscreen paints the document; regular mode paints a slice starting at `offset`.
+export type Painter = (rows: readonly string[], width: number, offset: number) => readonly string[];
 
 // Plain text cached per rendered row; a long transcript re-renders the same rows many times.
 const PlainCacheLimit = 20_000;
@@ -40,6 +42,7 @@ function kindOf(component: Component): BlockKind {
 
 export class Transcript implements TextDocument {
   painter: Painter | undefined;
+  private regular?: { view: ScrollView; overlay: OverlayHandle };
   private rows: readonly string[] = [];
   private renderWidth = 0;
   private readonly plain = new Map<string, string>();
@@ -74,7 +77,56 @@ export class Transcript implements TextDocument {
   render(rows: readonly string[], width: number): readonly string[] {
     this.rows = rows;
     this.renderWidth = width;
-    return this.painter ? this.painter(rows, width) : rows;
+    return this.painter && !this.regular ? this.painter(rows, width, 0) : rows;
+  }
+
+  // Regular mode has terminal scrollback, not a scrollable layout. Let Pi's ScrollView track
+  // the position, but paint only the visible slice over the live document. Never put cursor
+  // or selection highlights into the rows Pi writes to scrollback.
+  openView(tui: TUI): ScrollView | undefined {
+    if (tui.mode !== "regular") return transcriptView(tui);
+    if (this.regular) return this.regular.view;
+    const area = regularTranscriptArea(tui);
+    if (!area) return;
+
+    const view = new ScrollView(this.document, { follow: "end" });
+    const redraw = () => tui.requestRender();
+    view.updateLayout(this.rows.length, Math.max(1, area.height), redraw);
+    const options: OverlayOptions = { anchor: "top-left", width: "100%", nonCapturing: true };
+    const overlay = tui.showOverlay({
+      invalidate() {},
+      render: (width) => {
+        const visible = regularTranscriptArea(tui);
+        if (!visible?.height || width !== this.renderWidth) return [];
+        options.row = visible.row;
+        view.updateLayout(this.rows.length, visible.height, redraw);
+        const top = view.scrollTop;
+        // Pi strips prompt markers before overlay composition. Don't replay those markers
+        // or inline image transmissions when browsing old rows.
+        const rows = this.rows.slice(top, top + visible.height).map((line) =>
+          isImageRow(line) ? "" : line.replace(ZoneMarkers, ""));
+        return this.painter ? this.painter(rows, width, top) : rows;
+      },
+    }, options);
+    this.regular = { view, overlay };
+    return view;
+  }
+
+  closeRegularView(): void {
+    this.regular?.overlay.hide();
+    this.regular = undefined;
+  }
+
+  // Use the same page bindings and four-row overlap as Pi's fullscreen transcript.
+  page(tui: TUI, data: string): boolean {
+    const keys = getKeybindings();
+    const up = keys.matches(data, "tui.altScreen.pageUp");
+    if (!up && !keys.matches(data, "tui.altScreen.pageDown")) return false;
+    const view = this.openView(tui);
+    if (!view) return false;
+    view.scrollBy((up ? -1 : 1) * Math.max(1, view.viewportHeight - 4));
+    if (view.isFollowingEnd) this.closeRegularView();
+    return true;
   }
 
   // Each chat item with visible text, in transcript rows. `row` is its first row with text, so a
@@ -127,6 +179,7 @@ export function attachTranscript(document: Container, chat: Container): () => vo
   document.render = wrapped;
   active = transcript;
   return () => {
+    transcript.closeRegularView();
     if (document.render === wrapped) document.render = native;
     if (active === transcript) active = undefined;
   };

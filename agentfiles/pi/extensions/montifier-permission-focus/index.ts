@@ -18,7 +18,7 @@ export default function permissionFocus(pi: ExtensionAPI): void {
   // stay held while it is open, as if the user were typing.
   let vimMode = false;
   pi.on("session_start", (_event, ctx) => {
-    session = startSession(ctx);
+    session = startSession(pi, ctx);
     session.attach(); // The engine may already have emitted ready in its session_start handler.
     if (vimMode) session.vimMode(true);
   });
@@ -59,13 +59,15 @@ export default function permissionFocus(pi: ExtensionAPI): void {
   });
 }
 
-function startSession(ctx: ExtensionContext) {
+function startSession(pi: ExtensionAPI, ctx: ExtensionContext) {
   const id = ctx.sessionManager.getSessionId();
   const interactive = ctx.mode === "tui";
   let reviewing = false;
   let inVimMode = false;
   let leader: { draft: string } | undefined;
   const queue = new FocusQueue((count, holding, unfinished) => {
+    // A held ask is already pending even while the draft still has keyboard focus.
+    pi.events.emit("permission-focus:pending", count > 0);
     reviewing = count > 0 && !holding;
     if (!holding) leader = undefined;
     if (!count && !unfinished) {

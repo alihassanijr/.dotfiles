@@ -5,12 +5,13 @@ import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
   type Component, type Container, CURSOR_MARKER, isKeyRelease, matchesKey, parseKey,
-  stripTerminalSequences, type TUI, TuiAltScreen,
+  stripTerminalSequences, type TUI,
 } from "@earendil-works/pi-tui";
 import { expandHome } from "../../shared/paths.ts";
 import { ReviewWindow } from "../../shared/review-panel/navigation.ts";
 import { reviewRows } from "../../shared/review-panel/panel.ts";
 import { rowLayout } from "./blocks.ts";
+import { activeTranscript } from "./vim/transcript.ts";
 
 const WidgetKey = "montifier:file-review";
 
@@ -105,6 +106,7 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
 
   // Hand the row back at Pi's own expansion setting.
   const restore = (state: ActiveReview) => {
+    if (state.minimized) activeTranscript()?.closeRegularView();
     sources.get(state.toolCallId)?.setExpanded(ctx.ui.getToolsExpanded());
   };
 
@@ -122,6 +124,7 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
   const mount = (requestId: string, toolCallId: string, source: ReviewSource) => {
     pending = undefined;
     if (active) restore(active);
+    activeTranscript()?.closeRegularView();
     const state: ActiveReview = {
       requestId,
       toolCallId,
@@ -213,6 +216,7 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
       const minimize = key === "M" || key === "shift+m";
       if (minimize || key === "R" || key === "shift+r") {
         state.minimized = minimize;
+        if (!minimize) activeTranscript()?.closeRegularView();
         tui.requestRender();
         return { consume: true };
       }
@@ -223,7 +227,7 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
     }
     // While the panel is open, j/k move it by a line, Ctrl+F/B by a page and gg/G to either
     // end; the dialog keeps the arrows and its letter keys. Minimized, j/k and gg/G move the
-    // transcript instead (fullscreen only) and Ctrl+F/B reach Pi's own transcript paging.
+    // transcript instead. Fullscreen handles Ctrl+F/B before this listener; regular pages here.
     // The dialog is hidden then and gets no keys, so nothing is approved or refused out of
     // sight. Ctrl combinations still pass, so Ctrl+C keeps working.
     if (!state.visible) return;
@@ -237,12 +241,17 @@ export function attachFileReview(pi: ExtensionAPI, ctx: ExtensionContext, tui: T
       return state.minimized ? { consume: true } : undefined;
     }
     if (state.minimized) {
-      const screen = tui instanceof TuiAltScreen ? tui : undefined;
-      if (screen && matchesKey(data, "j")) screen.scrollBy(1);
-      else if (screen && matchesKey(data, "k")) screen.scrollBy(-1);
-      else if (screen && top) screen.scrollToTop();
-      else if (screen && bottom) screen.scrollToBottom();
-      else if (parseKey(data)?.startsWith("ctrl+")) return;
+      const transcript = activeTranscript();
+      if (tui.mode === "regular" && transcript?.page(tui, data)) return { consume: true };
+      if (parseKey(data)?.startsWith("ctrl+")) return;
+      const down = matchesKey(data, "j");
+      if (top || bottom || down || matchesKey(data, "k")) {
+        const view = transcript?.openView(tui);
+        if (top) view?.scrollToStart();
+        else if (bottom) view?.scrollToEnd();
+        else view?.scrollBy(down ? 1 : -1);
+        if (view?.isFollowingEnd) transcript?.closeRegularView();
+      }
       return { consume: true };
     }
     if (matchesKey(data, "ctrl+f")) state.view.page(1);

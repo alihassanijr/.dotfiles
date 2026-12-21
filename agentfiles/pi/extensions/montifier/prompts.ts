@@ -1,13 +1,17 @@
 // Style Pi's transcript; compact prompts only in regular mode. Touch only the mounted session,
 // never prototypes.
-import { UserMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import {
-  Container, Editor, Spacer, stripTerminalSequences, type Component, type TUI,
+  type ExtensionContext, type Theme, UserMessageComponent,
+} from "@earendil-works/pi-coding-agent";
+import {
+  type Component, Container, Editor, isKeyRelease, type KeyId, matchesKey, Spacer,
+  stripTerminalSequences, type TUI,
 } from "@earendil-works/pi-tui";
-import { blockRenderer } from "./blocks.ts";
+import { blockRenderer, regularUserRenderer } from "./blocks.ts";
 import type { FileReview } from "./file-review.ts";
+import { regularViewportTop } from "./vim/compat.ts";
 import { activeEdits } from "./vim/edits.ts";
-import { attachTranscript } from "./vim/transcript.ts";
+import { activeTranscript, attachTranscript } from "./vim/transcript.ts";
 
 // Native user-message marks the top and bottom padding rows as terminal prompt boundaries.
 const ZoneStart = "\x1b]133;A\x07";
@@ -42,7 +46,7 @@ function panelRenderer(message: UserMessageComponent, native: Render, theme: The
 // The SDK exposes UserMessageComponent but no user-message renderer hook. Keep native Markdown,
 // wrapping, scrollback and message identity. Unknown host layouts retain native rendering.
 export function styleTranscript(tui: TUI, header: Component, theme: Theme,
-  reviews: FileReview): (() => void) | undefined {
+  reviews: FileReview, ctx: ExtensionContext, vimKey: KeyId): (() => void) | undefined {
   const index = tui.children.findIndex((node) => node instanceof Container &&
     node.children[0] instanceof Container && node.children[0].children.includes(header));
   if (index < 0) return;
@@ -59,11 +63,14 @@ export function styleTranscript(tui: TUI, header: Component, theme: Theme,
     activeEdits()?.display(item);
     if (panels.has(item)) return;
     const native = item.render;
-    let styled = blockRenderer(item, theme, tui, reviews);
-    if (tui.mode === "regular" && item instanceof UserMessageComponent) {
-      styled = panelRenderer(item, styled ?? native, theme);
+    const boxed = blockRenderer(item, theme, reviews);
+    if (!boxed) return;
+    let styled = boxed;
+    if (item instanceof UserMessageComponent) {
+      // Pi keeps the same components when /settings changes renderers.
+      const rail = panelRenderer(item, regularUserRenderer(item, theme), theme);
+      styled = (width) => tui.mode === "regular" ? rail(width) : boxed(width);
     }
-    if (!styled) return;
     panels.set(item, { native, styled });
     item.render = styled;
   };
@@ -74,15 +81,52 @@ export function styleTranscript(tui: TUI, header: Component, theme: Theme,
 
   // Hide only the empty widget slot's spacer above the composer, never a widget or a dialog.
   const render = widgets.render;
-  const tight = (width: number) => widgets.children.length === 1 && widgets.children[0] instanceof Spacer
-    ? [] : render.call(widgets, width);
-  if (tui.mode === "regular") widgets.render = tight;
-  // The permission dialog mounts in the composer's slot. Unknown layouts keep every review key.
-  const composer = tui.children.find((node) => node instanceof Container &&
-    node.children.some((child) => child instanceof Editor));
+  const tight = (width: number) => tui.mode === "regular" && widgets.children.length === 1 &&
+    widgets.children[0] instanceof Spacer ? [] : render.call(widgets, width);
+  widgets.render = tight;
+  // Pi mounts the composer just after the above-editor widgets. During /reload that slot
+  // can still hold the reload box, not an Editor. Unknown layouts keep every review key.
+  const composer = tui.children[index + 4];
   const unwatch = composer instanceof Container ? reviews.watchComposer(composer) : undefined;
+
+  // Pi renders the document first, then pending messages, status, widgets above, composer,
+  // widgets below and footer. Group those six slots so we can measure them in the same pass.
+  // Fullscreen lays out the original slots directly through its own VStack.
+  const dock = new Container();
+  if (index === 0 && tui.children.length === 7 &&
+      tui.children.every((item) => item instanceof Container)) {
+    dock.children = tui.children.splice(1, 6, dock);
+    const renderDock = dock.render.bind(dock);
+    dock.render = (width) => {
+      const rows = renderDock(width);
+      const transcript = activeTranscript();
+      if (tui.mode !== "regular" || transcript?.document !== document) return rows;
+
+      const documentHeight = transcript.lines.length;
+      const top = regularViewportTop(tui, width);
+      // A shorter replacement document that ends above the old viewport forces Pi to redraw.
+      const visible = top > documentHeight ? documentHeight : documentHeight - top;
+      const gap = tui.terminal.rows - visible - rows.length;
+      return gap > 0 ? [...Array<string>(gap).fill(""), ...rows] : rows;
+    };
+  }
+
+  // Only page from the focused composer. Pickers, autocomplete and permission dialogs own
+  // their keys. Ctrl+P takes over at the current page; typing returns to live output.
+  const unpage = ctx.ui.onTerminalInput((data) => {
+    if (tui.mode !== "regular" || !(composer instanceof Container) || isKeyRelease(data) ||
+        data === "\x1b[I" || data === "\x1b[O") return;
+    const editor = composer.children[0];
+    if (!(editor instanceof Editor) || !editor.focused || editor.capturesViewportInput) return;
+    const transcript = activeTranscript();
+    if (transcript?.page(tui, data)) return { consume: true };
+    if (!matchesKey(data, vimKey)) transcript?.closeRegularView();
+  });
   tui.requestRender();
   return () => {
+    unpage();
+    const dockIndex = tui.children.indexOf(dock);
+    if (dockIndex >= 0) tui.children.splice(dockIndex, 1, ...dock.children);
     detachTranscript();
     unwatch?.();
     if (widgets.render === tight) widgets.render = render;

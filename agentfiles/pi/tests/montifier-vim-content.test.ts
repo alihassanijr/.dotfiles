@@ -8,6 +8,7 @@ import {
 test("frames turn into spaces; columns and titles stay", () => {
   assert.equal(blankFrame("╭─ $ ls ──────╮"), "   $ ls" + " ".repeat(8));
   assert.equal(blankFrame("│ hello │ x  │"), "  hello │ x   ");
+  assert.equal(blankFrame("  ▏hello ▏  "), "   hello ▏  ");
   assert.equal(blankFrame("─".repeat(14)), " ".repeat(14));
   assert.equal(blankFrame("  plain │ text"), "  plain │ text");
   assert.equal(blankFrame("   "), "   ");

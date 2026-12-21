@@ -9,19 +9,19 @@ const Side = Gutter.length + 1; // Two outer cells and one rail.
 // bold, so a heavy line is the bold look. Unicode has no heavy rounded corners.
 const Heavy = (rule: string) => rule.replaceAll("─", "━");
 
-// One frame style for the composer, whatever the model or thinking level. Montifier sets it from
-// the theme; Pi's own border color is the fallback. Pi loads each extension separately, and
-// montifier-prompt-management builds the composer from its own copy of this module: keep the
-// style in a process-wide slot, not in a module variable.
-const FrameSlot = Symbol.for("montifier.composer-frame");
-type FrameStyle = ((text: string) => string) | undefined;
-
-function frameStyle(): FrameStyle {
-  return (globalThis as Record<symbol, FrameStyle>)[FrameSlot];
+// Pi loads each extension separately. montifier-prompt-management builds the composer from
+// its own copy of this module, so share Montifier's frame and activity handlers across copies.
+const ComposerSlot = Symbol.for("montifier.composer");
+interface ComposerHooks {
+  frame(text: string): string;
+  onWorking(active: boolean): void;
+  onFocus(focused: boolean): void;
+  onInput(): void;
 }
+const hooks = globalThis as typeof globalThis & { [ComposerSlot]?: ComposerHooks };
 
-export function setComposerFrame(style: FrameStyle): void {
-  (globalThis as Record<symbol, FrameStyle>)[FrameSlot] = style;
+export function setComposerHooks(value: ComposerHooks | undefined): void {
+  hooks[ComposerSlot] = value;
 }
 
 export class MontifierEditor extends CustomEditor {
@@ -46,6 +46,7 @@ export class MontifierEditor extends CustomEditor {
           this.textAtHide = this.getExpandedText();
         }
         isFocused = value;
+        hooks[ComposerSlot]?.onFocus(value);
       },
     });
     // Pi assigns borderColor on every thinking-level or bash-mode change. Keep its latest value
@@ -54,7 +55,7 @@ export class MontifierEditor extends CustomEditor {
     Object.defineProperty(this, "borderColor", {
       configurable: true,
       enumerable: true,
-      get: () => frameStyle() ?? assigned,
+      get: () => hooks[ComposerSlot]?.frame ?? assigned,
       set: (value: (text: string) => string) => { assigned = value; },
     });
   }
@@ -74,7 +75,16 @@ export class MontifierEditor extends CustomEditor {
     super.setText(next);
   }
 
+  // Follow the actual Working status, not retries or compaction in the same editor slot.
+  override setWorkingStatusIndicator(
+    indicator: Parameters<CustomEditor["setWorkingStatusIndicator"]>[0],
+  ): void {
+    super.setWorkingStatusIndicator(indicator);
+    hooks[ComposerSlot]?.onWorking(indicator?.kind === "working");
+  }
+
   override handleInput(data: string): void {
+    hooks[ComposerSlot]?.onInput();
     this.forgetHiddenEdit();
     super.handleInput(data);
   }

@@ -20,6 +20,40 @@ export function transcriptView(tui: TUI): ScrollView | undefined {
   }
 }
 
+// TuiMainScreen clears vacated rows without pulling scrollback back onto the screen.
+// A resize or a forced redraw starts a new layout instead of retaining that origin.
+export function regularViewportTop(tui: TUI, width: number): number {
+  const previous = Reflect.get(tui, "previousViewportTop");
+  if (typeof previous !== "number" || Reflect.get(tui, "previousWidth") !== width ||
+      Reflect.get(tui, "previousHeight") !== tui.terminal.rows) return 0;
+  return previous;
+}
+
+// Regular mode composites overlays after Container.render has recorded each child's rows
+// (pi-tui tui.ts, TuiMainScreen.prepareFrame). The document is first, then the entire input
+// dock, including reviews. Reading the frame avoids rendering the dock and footer twice.
+export function regularTranscriptArea(tui: TUI): { row: number; height: number } | undefined {
+  const frame = Reflect.get(tui, "childLines");
+  const document = frame?.parts?.[0];
+  if (!Array.isArray(document) || !Array.isArray(frame.lines) ||
+      frame.children?.[0] !== tui.children[0] || frame.width !== tui.terminal.columns) return;
+
+  // Montifier groups the six dock slots. Their native height excludes the padding above
+  // them, so Vim and the panel can use the freed space without covering the composer.
+  if (frame.children.length === 2 && frame.children[1] === tui.children[1]) {
+    const dock = Reflect.get(frame.children[1], "childLines");
+    if (Array.isArray(dock?.lines) && dock.width === frame.width) {
+      return { row: 0, height: Math.max(0, tui.terminal.rows - dock.lines.length) };
+    }
+  }
+
+  // With Pi's ungrouped slots, an overlay above the last visible row range would force
+  // TuiMainScreen to clear and replay terminal scrollback.
+  const origin = Math.max(0, frame.lines.length - tui.terminal.rows);
+  const top = Math.max(origin, regularViewportTop(tui, frame.width));
+  return { row: top - origin, height: Math.max(0, document.length - top) };
+}
+
 // Hide Pi's "Jump to latest message" label while Vim mode moves the view: the private
 // `scrollToEndIndicator` option of `TuiAltScreen` (`tui-alt-screen.ts:259,1670`). Returns the undo.
 export function hideJumpToLatest(tui: TUI): () => void {

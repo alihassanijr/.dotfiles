@@ -1,8 +1,8 @@
 // Vim mode: the composer gives way to a pill, the canvas takes the theme's Vim color, and Vim keys
 // move a cursor through the conversation: motions with counts, `J`/`K` by message, `/` and `?`
 // with Vim patterns, `n` `N` `*` `#`, `v` `V` and `y`, and `i` to edit a message, `u` to undo.
-// Scrolling needs fullscreen: only there does Pi own the transcript's viewport. Pure logic lives
-// in ./vim/, Pi's internals in ./vim/compat.ts only.
+// Fullscreen uses Pi's viewport. Regular mode shows a slice of the same transcript over the
+// visible rows. Pure logic lives in ./vim/, Pi's internals in ./vim/compat.ts only.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -13,7 +13,7 @@ import {
   matchesKey, parseKey, type ScrollView, truncateToWidth, type TUI, visibleWidth,
 } from "@earendil-works/pi-tui";
 import { extensionColor, themeColor } from "../../shared/theme.ts";
-import { hideJumpToLatest, transcriptView } from "./vim/compat.ts";
+import { hideJumpToLatest } from "./vim/compat.ts";
 import { activeEdits, type EditTarget } from "./vim/edits.ts";
 import { type Command, VimKeys } from "./vim/keys.ts";
 import { editLine, insert, type Line } from "./vim/line.ts";
@@ -173,7 +173,7 @@ class VimSession {
     while (row > view.scrollTop && !transcript.text(row).trim()) row--;
     const col = firstNonBlank(transcript.text(row));
     this.cursor = { row, col, want: col };
-    transcript.painter = (rows, width) => this.paint(rows, width);
+    transcript.painter = (rows, width, offset) => this.paint(rows, width, offset);
     tui.requestRender();
   }
 
@@ -219,7 +219,7 @@ class VimSession {
     }
     let status: string;
     if (!this.view) {
-      status = this.theme.fg("muted", `scrolling needs fullscreen · i, q, Esc or ${this.exitKey}: ` +
+      status = this.theme.fg("muted", `transcript unavailable · i, q, Esc or ${this.exitKey}: ` +
         "back to the prompt");
     } else if (this.message) {
       status = this.theme.fg(this.message.error ? "error" : "text", this.message.text);
@@ -231,12 +231,12 @@ class VimSession {
   }
 
   // Paints the rows in view: matches of the current search, the selection, the cursor.
-  private paint(rows: readonly string[], width: number): readonly string[] {
+  private paint(rows: readonly string[], width: number, offset: number): readonly string[] {
     const view = this.view;
     const transcript = this.transcript;
     if (!view || !transcript || this.mode === "insert") return rows;
     const top = view.scrollTop;
-    const bottom = Math.min(rows.length, top + view.viewportHeight);
+    const bottom = Math.min(offset + rows.length, top + view.viewportHeight);
     const regex = this.mode === "search" ? this.typing?.preview :
       this.highlight ? this.lastRegex() : undefined;
     const matches = regex ? findMatches(transcript, regex, top, bottom) : [];
@@ -250,13 +250,13 @@ class VimSession {
     const currentText = extensionColor(this.theme, "montifier.vim.currentMatchText", "text");
     const selectionBg = extensionColor(this.theme, "montifier.vim.selection", "selectedBg");
     const span = (row: number, start: number, end: number, style: (text: string) => string) => {
-      const line = painted[row];
+      const line = painted[row - offset];
       if (line === undefined || isImageRow(line)) return;
       const text = transcript.text(row);
       // Padded past the end of the row, so a block selection stays a rectangle.
       const segment = text.slice(start, Math.max(start, end)).padEnd(Math.max(1, end - start));
       const column = visibleWidth(text.slice(0, start));
-      painted[row] = compositeTuiLine(line, style(segment), column, Math.max(1,
+      painted[row - offset] = compositeTuiLine(line, style(segment), column, Math.max(1,
         visibleWidth(segment)), Math.max(width, visibleWidth(line)));
     };
     for (const match of matches) {
@@ -784,6 +784,7 @@ class VimSession {
     this.showJumpToLatest();
     // Back at the prompt, the transcript follows new output again if it did before.
     if (this.wasFollowing) this.view?.scrollToEnd();
+    this.transcript?.closeRegularView();
     this.restoreCanvas();
     this.tui.requestRender();
   }
@@ -808,15 +809,15 @@ function vimMode(tui: TUI, theme: Theme, ctx: ExtensionContext, key: KeyId, done
     const own = extensionColor(theme, "montifier.canvas", "toolPendingBg");
     terminal.write(`\x1b]11;${colorToHex(own)}\x07`);
   };
-  const view = transcriptView(tui);
-  const transcript = view ? activeTranscript() : undefined;
-  const session = new VimSession(tui, theme, ctx, key, done, transcript, transcript && view,
+  const transcript = activeTranscript();
+  const view = transcript?.openView(tui);
+  const session = new VimSession(tui, theme, ctx, key, done, transcript, view,
     restoreCanvas);
   return Object.assign(session, { dispose: () => session.release() });
 }
 
 /** Registers the shortcut that opens Vim mode in place of the composer. */
-export function registerVimMode(pi: ExtensionAPI): void {
+export function registerVimMode(pi: ExtensionAPI): KeyId {
   const key = configuredKey();
   let open = false;
   pi.registerShortcut(key, {
@@ -835,4 +836,5 @@ export function registerVimMode(pi: ExtensionAPI): void {
       }
     },
   });
+  return key;
 }

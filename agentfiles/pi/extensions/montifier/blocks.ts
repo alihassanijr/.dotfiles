@@ -2,7 +2,7 @@ import {
   AssistantMessageComponent, ToolExecutionComponent, UserMessageComponent, type Theme,
 } from "@earendil-works/pi-coding-agent";
 import {
-  Container, MouseRegion, Spacer, stripTerminalSequences, type Component, type TUI,
+  Container, MouseRegion, Spacer, stripTerminalSequences, type Component,
   type TuiMouseEvent, visibleWidth,
 } from "@earendil-works/pi-tui";
 import {
@@ -26,7 +26,7 @@ const FileTools = new Set(["read", "write", "edit"]);
 // Pi marks each message as a prompt zone, so Pi can jump between messages. The box keeps them.
 const ZoneStart = "\x1b]133;A\x07";
 const ZoneEnd = "\x1b]133;B\x07\x1b]133;C\x07";
-const ZoneMarkers = /^(?:\x1b\]133;[A-D]\x07)+/;
+export const ZoneMarkers = /^(?:\x1b\]133;[A-D]\x07)+/;
 
 // A tool row: its header in the tool title color (a long path wraps), then the body. The header
 // ends at `gap`: a blank spacer (the file tools) or the first output row, which a tool without
@@ -402,15 +402,15 @@ function assistantRenderer(item: AssistantMessageComponent, theme: Theme): Compo
   return render;
 }
 
-export function blockRenderer(item: Component, theme: Theme, tui: TUI,
+export function blockRenderer(item: Component, theme: Theme,
   reviews: FileReview): Component["render"] | undefined {
   if (item instanceof ToolExecutionComponent) return toolRenderer(item, theme, reviews);
   if (item instanceof AssistantMessageComponent) return assistantRenderer(item, theme);
-  // Regular mode keeps its compact rail for the user's messages (prompts.ts).
-  if (item instanceof UserMessageComponent && tui.mode !== "regular") {
-    return userRenderer(item, theme);
-  }
-  if (!(item instanceof UserMessageComponent)) return;
+  if (item instanceof UserMessageComponent) return userRenderer(item, theme);
+}
+
+// Regular mode keeps its compact rail for the user's messages (prompts.ts).
+export function regularUserRenderer(item: UserMessageComponent, theme: Theme): Component["render"] {
   const native = item.render;
   let cached: { source: readonly string[]; rows: readonly string[] } | undefined;
   return (width) => {

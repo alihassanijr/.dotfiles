@@ -2,14 +2,14 @@
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
-  backgroundAnsi, isKeyRelease, matchesKey, type OverlayHandle, replaceControlCharacters,
-  stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi,
+  backgroundAnsi, isKeyRelease, matchesKey, type OverlayHandle, type OverlayOptions,
+  replaceControlCharacters, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { memoryReport, tilde } from "../../shared/memory-report.ts";
 import { clipLeft, frame, paint } from "../../shared/review-panel/panel.ts";
 import { extensionColor } from "../../shared/theme.ts";
 import type { FooterView } from "../montifier-footer/index.ts";
-import { transcriptView } from "../montifier/vim/compat.ts";
+import { regularTranscriptArea, transcriptView } from "../montifier/vim/compat.ts";
 import { cycle, panelCatalog, type PanelMode, refreshTime, toggle } from "./panel.ts";
 
 const Width = 46;
@@ -44,11 +44,10 @@ function starred(caption: string, width: number): string {
   return caption;
 }
 
-function draw(view: FooterView, width: number, detailed: boolean,
+function draw(view: FooterView, width: number, height: number, detailed: boolean,
   catalog: ReturnType<typeof panelCatalog>, showShortcutHint: boolean): string[] {
-  const { theme, tui, usage } = view;
+  const { theme, usage } = view;
   // Never draw over the composer, a permission dialog or the file preview above it.
-  const height = transcriptView(tui)?.viewportHeight ?? 0;
   if (width < 22 || height < 5) return [];
   const memory = memoryReport();
   const color = (role: string, fallback: keyof typeof theme.colors) =>
@@ -146,21 +145,26 @@ export default function montifierPanel(pi: ExtensionAPI): void {
   }
 
   function update(): void {
-    if (!view || mode === "off") return remove();
+    // Pi refuses to switch renderers even for a hidden overlay still on the stack.
+    if (!view || mode === "off" || mode === "hidden" || vim) return remove();
     const mounted = view;
     const { tui } = mounted;
-    if (tui.mode !== "fullscreen") return;
-    if (vim || mode === "hidden") {
-      overlay?.setHidden(true);
-      return;
-    }
     // Both views share the local catalog. Recount immediately on opening or switching views.
     catalog.invalidate();
-    overlay ??= tui.showOverlay({
-      render: (width) => draw(mounted, width, mode === "detailed", catalog, showShortcutHint),
-      invalidate: catalog.invalidate,
-    }, { anchor: "top-right", margin: { right: 1 }, width: Width, nonCapturing: true });
-    overlay.setHidden(false);
+    if (!overlay) {
+      const options: OverlayOptions = {
+        anchor: "top-right", margin: { right: 1 }, width: Width, nonCapturing: true,
+      };
+      overlay = tui.showOverlay({
+        render: (width) => {
+          const area = tui.mode === "regular" ? regularTranscriptArea(tui) : undefined;
+          options.row = area?.row ?? 0;
+          const height = area?.height ?? transcriptView(tui)?.viewportHeight ?? 0;
+          return draw(mounted, width, height, mode === "detailed", catalog, showShortcutHint);
+        },
+        invalidate: catalog.invalidate,
+      }, options);
+    }
     tui.requestRender();
   }
 
@@ -187,7 +191,7 @@ export default function montifierPanel(pi: ExtensionAPI): void {
     }
     // A composer shortcut alone can't hide the panel while a dialog owns keyboard focus.
     unsubscribe = ctx.ui.onTerminalInput((data) => {
-      if (view?.tui.mode !== "fullscreen" || mode === "off" || vim) return;
+      if (!view || mode === "off" || vim) return;
       if (isKeyRelease(data) || !matchesKey(data, "ctrl+l")) return;
       mode = cycle(mode);
       update();
@@ -204,8 +208,8 @@ export default function montifierPanel(pi: ExtensionAPI): void {
   pi.registerCommand("montifier-panel", {
     description: "Turn the Montifier panel and Ctrl+L on or off",
     handler: async (_args, ctx) => {
-      if (view?.tui.mode !== "fullscreen") {
-        ctx.ui.notify("The panel needs montifier-footer in fullscreen mode.", "warning");
+      if (!view) {
+        ctx.ui.notify("The panel needs montifier-footer in the terminal UI.", "warning");
         return;
       }
       mode = toggle(mode);

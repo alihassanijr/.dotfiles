@@ -39,6 +39,7 @@ type Segment = { face: string; background: Color };
 const MinGap = 2;
 const EdgePadding = 2;
 const MaxSessionCells = 32;
+const UsageRecheckMs = 60_000;
 
 function color(theme: Theme, role: string, fallback: Tone): Color {
   return extensionColor(theme, `montifier-footer.${role}`, fallback);
@@ -177,6 +178,7 @@ function middleBand(theme: Theme, width: number, left: number, gap: number): Seg
 /** Replaces pi's footer with one line: extension statuses left, session facts right. */
 export default function footer(pi: ExtensionAPI): void {
   let repaint: (() => void) | undefined;
+  let recheck: ReturnType<typeof setInterval> | undefined;
   let reserveTokens = 0;
 
   // getSettings() clones all settings. Keep it off the render path, including spinner frames.
@@ -190,6 +192,7 @@ export default function footer(pi: ExtensionAPI): void {
   pi.on("model_select", ({ model }) => updateReserve(model));
   pi.on("agent_start", (_event, ctx) => updateReserve(ctx.model));
   pi.on("session_info_changed", () => repaint?.());
+  pi.on("session_shutdown", () => clearInterval(recheck));
 
   // Set again at every session start: the context of the session before is no longer valid.
   pi.on("session_start", (_event, ctx) => {
@@ -200,6 +203,32 @@ export default function footer(pi: ExtensionAPI): void {
       const view: FooterView = {
         tui, theme, cwd: ctx.sessionManager.getCwd(), branch: footerData.getGitBranch(),
       };
+      // Pi rebuilds the whole branch for getContextUsage(). Its append-only session changes
+      // leaf on message completion, tool results, edits, compaction and branch navigation.
+      let lastLeaf: string | null | undefined;
+      let lastModel: ExtensionContext["model"];
+      let lastWindow: number | undefined;
+      function updateUsage(force = false): void {
+        const leaf = ctx.sessionManager.getLeafId();
+        const model = ctx.model;
+        if (!force && leaf === lastLeaf && model === lastModel &&
+            model?.contextWindow === lastWindow) return;
+        view.usage = ctx.getContextUsage();
+        lastLeaf = leaf;
+        lastModel = model;
+        lastWindow = model?.contextWindow;
+      }
+
+      // Recheck even in a quiet pane, but don't cause an idle redraw for unchanged usage.
+      const timer = setInterval(() => {
+        const previous = view.usage;
+        updateUsage(true);
+        if (previous?.tokens !== view.usage?.tokens ||
+            previous?.contextWindow !== view.usage?.contextWindow) tui.requestRender();
+      }, UsageRecheckMs);
+      timer.unref();
+      recheck = timer;
+
       const stopWatching = footerData.onBranchChange(() => {
         view.branch = footerData.getGitBranch();
         tui.requestRender();
@@ -210,6 +239,7 @@ export default function footer(pi: ExtensionAPI): void {
 
       return {
         dispose() {
+          clearInterval(timer);
           stopWatching();
           if (repaint === ownRepaint) {
             repaint = undefined;
@@ -220,7 +250,7 @@ export default function footer(pi: ExtensionAPI): void {
         render(width: number): string[] {
           const statuses = footerData.getExtensionStatuses();
           view.mcp = statuses.get("mcp");
-          view.usage = ctx.getContextUsage();
+          updateUsage();
           const left = statusParts(statuses, theme);
           const leftWidth = groupWidth(left);
           const inset = Math.min(EdgePadding, Math.max(0, Math.floor((width - 1) / 2)));

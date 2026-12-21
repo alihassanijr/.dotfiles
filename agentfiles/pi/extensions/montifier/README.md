@@ -30,11 +30,14 @@ prevents cleanup, `printf '\033]111\007'` in that pane resets it. Both Alacritty
 [JetBrainsMono Nerd Font Mono](../../../../README.md#resources); their normal background and
 opacity are unchanged.
 
-The editable draft has a closed heavy frame with square corners (`┏━┓`), one color
-(`ext.montifier.composer.border`), bold, whatever the model or thinking level, and keeps the
-native working indicator. In regular mode, a sent message instead gets a slim left rail: no
-corner glyphs on the text rows, no right wall, and no decorative top or bottom row. Blank lines
-in the message stay intact.
+The editable draft has a bold frame with square corners (`┏━┓`). The frame is white when idle.
+While Pi is working, the frame pulses between two light shades of Old Glory Red every 3.2 seconds.
+The working message stays in the top border without a spinner. The pulse runs at five frames per
+second only while the pane and composer have focus. Typing pauses it until 750 ms after the last
+key. A pending permission turns the frame solid amber, even before the dialog opens.
+
+In regular mode, a sent message instead gets a slim left rail: no corner glyphs on the text rows,
+no right wall, and no decorative top or bottom row. Blank lines in the message stay intact.
 
 ## Messages
 
@@ -97,15 +100,16 @@ it back. While minimized:
   sight; only Ctrl combinations pass;
 - `j`/`k` and `gg`/`G` scroll the transcript, and `Ctrl+F`/`Ctrl+B` page it.
 
-`keybindings.json` binds `Ctrl+F`/`Ctrl+B` to Pi's transcript paging everywhere, replacing their
-editor cursor moves. Search the transcript with Vim mode's `/`.
+`Ctrl+F`/`Ctrl+B` page the transcript from the composer in either mode. Pi handles these keys
+in fullscreen. In regular mode Montifier reads the same bindings from `keybindings.json` and
+leaves autocomplete and dialogs in control of their own keys. Search with Vim mode's `/`.
 
 ## Vim mode
 
 `Ctrl+P` (`vimModeKey` in `config.json`) replaces the composer with a `VIM MODE` pill and
 switches the canvas to `ext.montifier.vim.canvas`. A cursor (an inverted cell) moves through the
-conversation; `q`, `Esc` or the same key return to the prompt. Everything but leaving needs
-fullscreen mode. Only a theme that defines `ext.montifier.vim.canvas` changes the canvas.
+conversation; `q`, `Esc` or the same key return to the prompt. Both renderers use the same Vim
+commands. Only a theme that defines `ext.montifier.vim.canvas` changes the canvas.
 
 | Keys | Action |
 |------|--------|
@@ -128,7 +132,8 @@ leaves the answer and other runs alone. The same keys in a file review still con
 review preview.
 
 Counts work as in Vim (`5j`, `3J`, `2n`, `10G`). The cursor stays 5 rows from the edges, as
-`scrolloff=5` in the vimrc; the wheel still scrolls, and the cursor follows on the next key.
+`scrolloff=5` in the vimrc. In fullscreen, the wheel scrolls and the cursor follows on the next
+key. In regular mode the terminal owns the mouse; use the keyboard to move the Vim view.
 
 **Search** uses Vim's pattern syntax (`\v`, `\<`, `\{n,m}`, `\zs`, ...) through
 `vim/regexp/`, a vendored copy of [deno-vim-regexp](https://github.com/Milly/deno-vim-regexp)
@@ -148,8 +153,9 @@ transcript shows the edit, also after a restart or a branch switch. Only text ch
 thinking and tool calls stay. Editing waits until a response finishes. `u` and `Ctrl+R` undo
 and redo edits, up to 100, kept in `<session file>.vim-edits.json`.
 
-`vim/compat.ts` uses Pi internals for the transcript scroll view, per-run thinking visibility,
-message IDs and text, and the session manager's `appendContextEdit`. `mouse.ts` intercepts the
+`vim/compat.ts` uses Pi internals for the fullscreen scroll view, the regular renderer's last
+frame and visible row range, per-run thinking visibility, message IDs and text, and the session
+manager's `appendContextEdit`. `mouse.ts` intercepts the
 fullscreen renderer's non-wheel mouse handler because Pi routes it before extension listeners.
 Check both when upgrading Pi.
 
@@ -160,7 +166,11 @@ already showing does nothing.
 
 ## Regular mode
 
-Regular mode writes resumed history into terminal scrollback. For a long session, try
-`pi --tui-mode fullscreen --resume`: Pi's own scroll view follows the end instead of printing
-all those rows into terminal scrollback. This is a one-run choice; the compact sent-message
-layout above is regular-mode only.
+`pi --tui-mode regular --resume` selects regular mode for one run. Pi writes the transcript
+into terminal scrollback. Paging temporarily displays a slice of the rendered transcript above
+the composer. `Ctrl+P` starts Vim on that page. Typing in the composer, paging back to the end
+or leaving Vim returns to live output. Inline images aren't retransmitted in the temporary view.
+
+Cursor movement and search highlights stay in the temporary view. Editing or folding an old
+message changes the underlying transcript, so Pi can clear and replay scrollback, as it does on
+resize. `pi --tui-mode fullscreen --resume` uses Pi's own scroll view instead.

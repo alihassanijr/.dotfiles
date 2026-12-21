@@ -1,11 +1,12 @@
 # Montifier panel
 
-The Montifier panel sits at the top right of Pi's fullscreen transcript. It shares the footer's
-branch and status data but draws a plain box, not a second Powerline. It covers the text beneath
-it without changing line wraps or taking keyboard focus.
+The Montifier panel sits at the top right of the visible transcript in regular and fullscreen
+modes. It shares the footer's branch and status data but draws a plain box, not a second Powerline.
+It covers the text beneath it without changing line wraps or taking keyboard focus.
 
 * **Ctrl+L** cycles from Brief (the default) to Detailed, Hidden and back to Brief. Hidden
-  leaves the shortcut active. `/montifier-panel` turns both the overlay and shortcut off;
+  removes the overlay so Pi can switch renderers in `/settings`, but keeps the shortcut active.
+  `/montifier-panel` turns both the overlay and shortcut off;
   running the command again starts in Brief. Set `showShortcutHint` to `true` in `config.json`
   to show the next Ctrl+L action in the bottom border. Hiding the hint keeps the shortcut.
 * **Vim mode** hides the panel temporarily. Leaving Vim mode restores the previous view. The

@@ -12,6 +12,8 @@ export function blankFrame(text: string): string {
   const first = text.search(/\S/);
   if (first < 0) return text;
   if (RuleStart.has(text[first])) return text.replace(RuleGlyphs, " ");
+  // The regular-mode user rail has two outer spaces and no matching right border.
+  if (text.startsWith("  ▏")) return "   " + text.slice(3);
   if (text[first] !== Side) return text;
   let blanked = text.slice(0, first) + " " + text.slice(first + 1);
   const last = blanked.search(/\S\s*$/);

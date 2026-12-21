@@ -41,11 +41,6 @@ key = "V"
 mods = "Control"
 
 [[keyboard.bindings]]
-chars = "\u0015"
-key = "Back"
-mods = "Super"
-
-[[keyboard.bindings]]
 chars = "\u001Bb"
 key = "Left"
 mods = "Alt"

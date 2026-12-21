@@ -93,8 +93,8 @@ internet. Every call passes the permission rulebook.
    the mode badge through `MANUAL` (blue), `AUTO-EDIT` (gray) and `AUTO-RUN` (burgundy).
    The center band stays dark navy.
    The footer arrows point toward the center. A session named with `/name` appears beside the
-   mode. In fullscreen the Montifier panel shows the directory, Git branch and selected memory
-   projects. Ctrl+L cycles Brief, Detailed and Hidden. `/montifier-panel` toggles the panel
+   mode. In both regular and fullscreen modes the Montifier panel shows the directory, Git branch
+   and selected memory projects. Ctrl+L cycles Brief, Detailed and Hidden. `/montifier-panel` toggles the panel
    and its shortcut without changing the footer. The context meter turns amber at
    70% and red at 90%; it drops before its percentage and window limit. Permission status takes
    priority if neither fits.
