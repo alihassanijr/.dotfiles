@@ -53,6 +53,12 @@ chars = "\u001B[13;2u"
 key = "Return"
 mods = "Shift"
 
+# Send Ctrl+Shift+K as CSI-u so tmux can distinguish it from Ctrl+K.
+[[keyboard.bindings]]
+chars = "\u001B[107;6u"
+key = "K"
+mods = "Control|Shift"
+
 [[keyboard.bindings]]
 chars = "\u0015"
 key = "Back"
