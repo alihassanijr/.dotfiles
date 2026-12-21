@@ -41,7 +41,15 @@
     "openai/gpt-6.2-astra": "xhigh"
   },
   "compaction": {
-    "enabled": true
+    "enabled": true,
+    "modelOverrides": {
+      "openai/gpt-6-astra": { "reserveTokens": 178000 },
+      "openai/gpt-6.2-astra": { "reserveTokens": 178000 },
+      "openai/gpt-6.3-astra": { "reserveTokens": 178000 },
+      "openai-codex/gpt-6-astra": { "reserveTokens": 178000 },
+      "openai-codex/gpt-6.2-astra": { "reserveTokens": 178000 },
+      "openai-codex/gpt-6.3-astra": { "reserveTokens": 178000 }
+    }
   },
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.3-astra",

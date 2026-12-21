@@ -7,10 +7,12 @@
 // Narrow panes shorten the session name first. Workspace details live in montifier-panel,
 // even when the panel is not currently visible.
 
-import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
-  type Color, replaceControlCharacters, stripTerminalSequences, truncateToWidth, type TUI,
-  visibleWidth,
+  DEFAULT_COMPACTION_SETTINGS, type ExtensionAPI, type ExtensionContext, type Theme,
+} from "@earendil-works/pi-coding-agent";
+import {
+  type Color, mixColors, replaceControlCharacters, stripTerminalSequences, truncateToWidth,
+  type TUI, visibleWidth,
 } from "@earendil-works/pi-tui";
 import { extensionColor } from "../../shared/theme.ts";
 import { contextMeter } from "./meter.ts";
@@ -103,8 +105,8 @@ function powerline(theme: Theme, parts: Segment[], rightStart = parts.length): s
   }).join("");
 }
 
-function contextPart(ctx: ExtensionContext, usage: FooterView["usage"], theme: Theme):
-  { full: Segment; compact: Segment } | undefined {
+function contextPart(ctx: ExtensionContext, usage: FooterView["usage"], theme: Theme,
+                     reserveTokens: number): { full: Segment; compact: Segment } | undefined {
   const limit = usage?.contextWindow ?? ctx.model?.contextWindow;
   if (!limit) return undefined;
   const window = formatWindow(limit);
@@ -116,20 +118,21 @@ function contextPart(ctx: ExtensionContext, usage: FooterView["usage"], theme: T
     return { full: unknown, compact: unknown };
   }
 
-  const meter = contextMeter(usage.percent, window);
+  const meter = contextMeter(usage.percent, window, 100 * reserveTokens / limit);
   const role = meter.tone === "error" ? "contextError" :
     meter.tone === "warning" ? "contextWarning" : "contextFill";
   const fill = color(theme, role, meter.tone);
   const filledInk = color(theme, "contextFillText", "toolPendingBg");
-  // Powerline uses the segment background for the left triangle. Both ends of the battery
-  // take the fill color, independently of where the fill meets the track.
-  const battery = (body: string): Segment => ({
-    background: fill, face: body + theme.style(RightCap, { fg: fill }),
+  // Powerline uses the segment background for the left triangle. Approximate the adjacent
+  // light shade with 25% ink since the triangle already occupies the glyph cell.
+  const tip = meter.filled.startsWith("░") ? mixColors(fill, filledInk, 0.25, "srgb") : fill;
+  const battery = (body: string, background = fill): Segment => ({
+    background, face: body + theme.style(RightCap, { fg: fill }),
   });
   const filled = (text: string) => theme.style(text, { fg: filledInk, bg: fill, bold: true });
   const face = filled(meter.filled) + theme.style(meter.fraction, { fg: fill, bg: track }) +
     theme.style(meter.track, { fg: trackInk, bg: track, bold: true });
-  return { full: battery(face), compact: battery(filled(` ${meter.label} `)) };
+  return { full: battery(face, tip), compact: battery(filled(` ${meter.label} `)) };
 }
 
 // The right side uses the dark-to-light red ramp from the personal Monty tmux theme.
@@ -174,11 +177,24 @@ function middleBand(theme: Theme, width: number, left: number, gap: number): Seg
 /** Replaces pi's footer with one line: extension statuses left, session facts right. */
 export default function footer(pi: ExtensionAPI): void {
   let repaint: (() => void) | undefined;
+  let reserveTokens = 0;
+
+  // getSettings() clones all settings. Keep it off the render path, including spinner frames.
+  function updateReserve(model: ExtensionContext["model"]): void {
+    const settings = pi.getSettings().compaction;
+    const override = model && settings?.modelOverrides?.[`${model.provider}/${model.id}`];
+    reserveTokens = settings?.enabled === false ? 0 :
+      override?.reserveTokens ?? settings?.reserveTokens ?? DEFAULT_COMPACTION_SETTINGS.reserveTokens;
+  }
+
+  pi.on("model_select", ({ model }) => updateReserve(model));
+  pi.on("agent_start", (_event, ctx) => updateReserve(ctx.model));
   pi.on("session_info_changed", () => repaint?.());
 
   // Set again at every session start: the context of the session before is no longer valid.
   pi.on("session_start", (_event, ctx) => {
     if (!ctx.hasUI) return;
+    updateReserve(ctx.model);
 
     ctx.ui.setFooter((tui, theme, footerData) => {
       const view: FooterView = {
@@ -212,7 +228,7 @@ export default function footer(pi: ExtensionAPI): void {
           const innerWidth = width - 2 * inset;
           const rightBudget = innerWidth - leftWidth - (left.length ? MinGap : 0);
           const right = sessionParts(ctx, theme);
-          const context = contextPart(ctx, view.usage, theme);
+          const context = contextPart(ctx, view.usage, theme, reserveTokens);
           if (context) right.push(context.full);
           while (right.length > 1 && groupWidth(right) > rightBudget) right.shift();
           // On narrow terminals drop the graphic before the number; never hide a pending review for it.
