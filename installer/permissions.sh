@@ -61,10 +61,8 @@ fix_permissions() {
   make_private_dir_private_files "$HOMEDIR/.vifm"
   make_private_dir_private_files "$HOMEDIR/.config"
 
-  # Coding agents: configs, memory, project/session history
-  make_private_dir "$HOMEDIR/.claude"
-  make_private_dir "$HOMEDIR/.codex"
-  make_private_file "$HOMEDIR/.claude.json"
+  # Pi: configs, memory, project/session history
+  make_private_dir "$HOMEDIR/.pi"
 
   # Just for being safe
   make_private_dir_private_files "$HOMEDIR/.ssh"

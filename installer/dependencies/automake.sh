@@ -6,7 +6,6 @@ AUTOMAKE_VERSION="1.16.5"
 install_automake() {
     echo "Installing automake"
 
-    local TMPDIR=$(build_tmpdir automake)
     local PACKAGEURLS=(
         "https://ftpmirror.gnu.org/gnu/automake/automake-$AUTOMAKE_VERSION.tar.xz"
         "https://ftp.gnu.org/gnu/automake/automake-$AUTOMAKE_VERSION.tar.xz"
@@ -15,10 +14,10 @@ install_automake() {
     local PACKAGEDIRNAME="automake-$AUTOMAKE_VERSION"
     
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir automake) || return 1
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
         tar -xf $PACKAGETARNAME && \
         rm $PACKAGETARNAME && \
@@ -30,10 +29,10 @@ install_automake() {
     if [ $? -ne 0 ]; then
       echo "automake build failed."
       cd $THISDIR
-      rm -rf $TMPDIR
+      rm -rf $TMP_BUILD_DIR
       return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

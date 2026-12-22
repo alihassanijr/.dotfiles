@@ -4,7 +4,6 @@
 MAKE_VERSION="4.4.1"
 
 install_make() {
-  local TMPDIR=$(build_tmpdir make)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/make/make-$MAKE_VERSION.tar.gz"
     "https://ftp.gnu.org/gnu/make/make-$MAKE_VERSION.tar.gz"
@@ -13,10 +12,10 @@ install_make() {
   local PACKAGEDIRNAME="make-$MAKE_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir make) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
     tar -xf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -30,9 +29,9 @@ install_make() {
   if [ $? -ne 0 ]; then
     echo "make build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }

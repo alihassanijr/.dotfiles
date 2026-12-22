@@ -1,0 +1,238 @@
+{
+  "$schema": "https://raw.githubusercontent.com/gotgenes/pi-packages/main/packages/pi-permission-system/schemas/permissions.schema.json",
+
+  // Rulebook of the @gotgenes/pi-permission-system engine (pinned in ../settings.json).
+  // Linked to ~/.pi/agent/extensions/pi-permission-system/config.json.
+  // Every action resolves to allow, ask or deny. Within a map the LAST matching pattern wins:
+  // catch-all first, exceptions after. No trailing commas.
+  //
+  // paranoia-blues answers the asks according to the session's mode (pi --perm, /perm):
+  // manual = all asks reach you; auto-edit = in-project edits pass, except under home's
+  // dot-directories (this repo, Pi's own files) and paths naming .git, .pi, .envrc or .vscode,
+  // which always ask; auto-run = also shell
+  // commands that matched only the bash catch-all. A named "ask" below always reaches you.
+  // Hold only the remaining asks while the user types; release them to the engine, not to the tool.
+  "authorizerChain": ["paranoia-blues", "permission-focus"],
+
+  // A dialog hotkey only arms its decision; a second press of the same key commits it.
+  "doublePressToConfirm": true,
+
+  "permission": {
+    // Anything no rule names.
+    "*": "ask",
+
+    "read": "allow",
+    "grep": "allow",
+    "find": "allow",
+    "ls": "allow",
+    "edit": "ask",
+    "write": "ask",
+    "skill": "allow",
+
+    // Never read or written, by any tool or shell command, symlinks resolved.
+    "path": {
+      "*": "allow",
+
+      // Devices, except the ones commands read and write all the time. Before the files below:
+      // within a map the last match wins, and a /dev/fd entry can alias any open file.
+      "/dev/*": "deny",
+      "/dev/null": "allow", "/dev/stdin": "allow", "/dev/stdout": "allow",
+      "/dev/stderr": "allow", "/dev/fd/*": "allow",
+
+      // The directories themselves too, e.g. `ls ~/.ssh`.
+      "*/.ssh": "deny", "*/.aws": "deny", "*/.gnupg": "deny", "*/.kube": "deny",
+      "*/.azure": "deny", "*/.docker": "deny", "*/gcloud": "deny", "*/.config/gh": "deny",
+      "*/.password-store": "deny",
+      "*/.ssh/*": "deny", "*/.aws/*": "deny", "*/.gnupg/*": "deny", "*/.kube/*": "deny",
+      "*/.azure/*": "deny", "*/.docker/*": "deny", "*/gcloud/*": "deny", "*/.config/gh/*": "deny",
+      "*/.password-store/*": "deny",
+
+      "*/id_rsa*": "deny", "*/id_ed25519*": "deny", "*/id_ecdsa*": "deny", "*/id_dsa*": "deny",
+      "*/authorized_keys*": "deny", "*/known_hosts*": "deny",
+
+      "*/.netrc": "deny", "*/.npmrc": "deny", "*/.pypirc": "deny", "*/.pgpass": "deny",
+      "*/.my.cnf": "deny", "*/.boto": "deny", "*/.s3cfg": "deny", "*/.htpasswd": "deny",
+      "*/.git-credentials": "deny", "*/.credentials.json": "deny", "*/.claude.json": "deny",
+      "*/.vault-token": "deny", "*/.lesshst": "deny", "*/.viminfo": "deny",
+      "*/.api_keys": "deny", "*/auth.json": "deny", "*/mcp-auth.json": "deny",
+      "*/shadow": "deny", "*/gshadow": "deny", "*/sudoers": "deny",
+      // A process's environment, e.g. /proc/self/environ.
+      "*/environ": "deny",
+
+      "*_history": "deny", "*.history": "deny", "*histfile*": "deny", "*HISTFILE*": "deny",
+
+      "*.env": "deny", "*.env.*": "deny",
+
+      "*.pem": "deny", "*.key": "deny", "*.p12": "deny", "*.pfx": "deny", "*.jks": "deny",
+      "*.keystore": "deny", "*.der": "deny", "*.gpg": "deny", "*.pgp": "deny", "*.kdbx": "deny",
+      "*.ovpn": "deny", "*.tfstate": "deny", "*.token": "deny"
+    },
+
+    // Outside the project: ask, by direction. Secret-sounding names are refused outside the
+    // project only, so a project file like secrets.py stays usable. Within each map the last
+    // match wins: keep the secret-sounding names last and identical in both maps.
+    "external_directory_read": {
+      "*": "ask",
+      // GLOBAL memory is readable: every session loads it anyway. PROJECT and PATH memory ask,
+      // since a static rule cannot limit them to this session's projects or working directory.
+      "~/.pi/agent/memory/*": "allow",
+
+      "*credential*": "deny", "*Credential*": "deny", "*CREDENTIAL*": "deny",
+      "*secret*": "deny", "*Secret*": "deny", "*SECRET*": "deny",
+      "*password*": "deny", "*Password*": "deny", "*PASSWORD*": "deny",
+      "*passwd*": "deny", "*Passwd*": "deny", "*PASSWD*": "deny",
+      "*keyring*": "deny", "*Keyring*": "deny", "*KEYRING*": "deny",
+      "*wallet*": "deny", "*Wallet*": "deny", "*WALLET*": "deny",
+      "*api_key*": "deny", "*api-key*": "deny", "*apikey*": "deny", "*apiKey*": "deny",
+      "*ApiKey*": "deny", "*API_KEY*": "deny", "*API-KEY*": "deny", "*APIKEY*": "deny",
+      "*private_key*": "deny", "*private-key*": "deny", "*privatekey*": "deny",
+      "*privateKey*": "deny", "*PrivateKey*": "deny", "*PRIVATE_KEY*": "deny",
+      "*PRIVATE-KEY*": "deny", "*PRIVATEKEY*": "deny",
+      "*service_account*": "deny", "*service-account*": "deny", "*serviceaccount*": "deny",
+      "*serviceAccount*": "deny", "*ServiceAccount*": "deny", "*SERVICE_ACCOUNT*": "deny",
+      "*SERVICE-ACCOUNT*": "deny", "*SERVICEACCOUNT*": "deny"
+    },
+    "external_directory_write": {
+      "*": "ask",
+      // No writes to home's dot-directories (Pi's own files included), except dotfiles repos,
+      // memory, scratch, skills and Claude transcripts, which ask as usual.
+      "~/.*": "deny",
+      "~/.dotfiles*": "ask",
+      "~/.pi/agent/memory/*": "ask", "~/.pi/agent/memory-projects/*": "ask",
+      "~/.pi/agent/memory-paths/*": "ask", "~/.pi/agent/scratch/*": "ask",
+      "~/.pi/agent/skills/*": "ask",
+      // The migration reader's path arguments are checked for both reads and writes.
+      "~/.claude/projects/*.jsonl": "ask",
+
+      // System directories, after the exceptions above: a link out of one still lands here.
+      "/etc/*": "deny", "/usr/*": "deny", "/bin/*": "deny", "/sbin/*": "deny",
+      "/boot/*": "deny", "/lib/*": "deny", "/lib64/*": "deny", "/var/*": "deny",
+      "/proc/*": "deny", "/sys/*": "deny", "/root/*": "deny", "/run/*": "deny",
+      "/System/*": "deny", "/Library/*": "deny", "/private/*": "deny",
+
+      "*credential*": "deny", "*Credential*": "deny", "*CREDENTIAL*": "deny",
+      "*secret*": "deny", "*Secret*": "deny", "*SECRET*": "deny",
+      "*password*": "deny", "*Password*": "deny", "*PASSWORD*": "deny",
+      "*passwd*": "deny", "*Passwd*": "deny", "*PASSWD*": "deny",
+      "*keyring*": "deny", "*Keyring*": "deny", "*KEYRING*": "deny",
+      "*wallet*": "deny", "*Wallet*": "deny", "*WALLET*": "deny",
+      "*api_key*": "deny", "*api-key*": "deny", "*apikey*": "deny", "*apiKey*": "deny",
+      "*ApiKey*": "deny", "*API_KEY*": "deny", "*API-KEY*": "deny", "*APIKEY*": "deny",
+      "*private_key*": "deny", "*private-key*": "deny", "*privatekey*": "deny",
+      "*privateKey*": "deny", "*PrivateKey*": "deny", "*PRIVATE_KEY*": "deny",
+      "*PRIVATE-KEY*": "deny", "*PRIVATEKEY*": "deny",
+      "*service_account*": "deny", "*service-account*": "deny", "*serviceaccount*": "deny",
+      "*serviceAccount*": "deny", "*ServiceAccount*": "deny", "*SERVICE_ACCOUNT*": "deny",
+      "*SERVICE-ACCOUNT*": "deny", "*SERVICEACCOUNT*": "deny"
+    },
+
+    "bash": {
+      "*": "ask",
+
+      // Read-only: run unasked. Their path arguments still pass the path and boundary rules.
+      "ls": "allow", "ls *": "allow", "pwd": "allow",
+      "cat *": "allow", "head *": "allow", "tail *": "allow", "wc *": "allow",
+      "stat *": "allow", "grep *": "allow", "diff *": "allow", "du *": "allow",
+      "realpath *": "allow", "readlink *": "allow",
+      "tail -f*": "ask", "tail --follow*": "ask",
+
+      // Always ask, in every mode.
+      "git *": "ask",
+      "rm *": "ask", "rmdir *": "ask", "unlink *": "ask",
+
+      "sh *": "ask", "bash *": "ask", "zsh *": "ask", "dash *": "ask", "ksh *": "ask",
+      "fish *": "ask", "source *": "ask", ". *": "ask", "eval *": "ask", "exec *": "ask",
+      "xargs *": "ask", "command *": "ask", "builtin *": "ask", "nice *": "ask",
+      "ionice *": "ask", "chrt *": "ask", "taskset *": "ask", "timeout *": "ask",
+      "watch *": "ask", "stdbuf *": "ask", "flock *": "ask", "time *": "ask",
+      "nohup *": "ask", "setsid *": "ask",
+
+      // Containers can mount any directory past the path rules; terminal multiplexers reach the
+      // user's live sessions; editors and find can run shell commands or delete files.
+      "docker *": "ask", "podman *": "ask",
+      "tmux": "ask", "tmux *": "ask", "screen": "ask", "screen *": "ask",
+      "vi": "ask", "vi *": "ask", "vim": "ask", "vim *": "ask",
+      "nvim": "ask", "nvim *": "ask",
+      "find * -exec*": "ask", "find * -ok*": "ask", "find * -delete*": "ask",
+      // Another Pi: an agent run outside this session's mode and prompts.
+      "pi": "ask", "pi *": "ask",
+
+      "apt *": "ask", "apt-get *": "ask", "dnf *": "ask", "yum *": "ask", "pacman *": "ask",
+      "zypper *": "ask", "apk *": "ask", "brew *": "ask", "gem *": "ask", "pipx *": "ask",
+      "poetry *": "ask", "bundle *": "ask", "pdm *": "ask",
+
+      "awk *": "ask", "gawk *": "ask", "mawk *": "ask", "nawk *": "ask", "sed *": "ask",
+      "php *": "ask", "lua *": "ask", "luajit *": "ask", "tclsh *": "ask", "Rscript *": "ask",
+      "deno *": "ask", "bun *": "ask", "ts-node *": "ask", "tsx *": "ask", "julia *": "ask",
+      "python *": "ask", "python2 *": "ask", "python3 *": "ask", "pip *": "ask", "pip3 *": "ask",
+      "pytest *": "ask", "uv *": "ask", "conda *": "ask", "perl *": "ask", "ruby *": "ask",
+      "node *": "ask", "npm *": "ask", "npx *": "ask",
+
+      "make *": "ask", "cmake *": "ask", "ninja *": "ask", "gcc *": "ask", "g++ *": "ask",
+      "cc *": "ask", "c++ *": "ask", "clang *": "ask", "clang++ *": "ask", "nvcc *": "ask",
+      "ld *": "ask", "cargo *": "ask", "go *": "ask", "mvn *": "ask", "gradle *": "ask",
+      "bazel *": "ask", "ctest *": "ask", "lit *": "ask",
+
+      "kill *": "ask", "killall *": "ask", "pkill *": "ask", "defaults *": "ask",
+      "service *": "ask", "sysctl *": "ask", "shopt *": "ask",
+      "chmod *": "ask", "chown *": "ask", "chgrp *": "ask", "dd *": "ask", "truncate *": "ask",
+
+      "curl *": "ask", "wget *": "ask", "nc *": "ask", "ncat *": "ask", "netcat *": "ask",
+      "scp *": "ask", "sftp *": "ask", "rsync *": "ask", "ftp *": "ask", "telnet *": "ask",
+      "socat *": "ask",
+
+      "printenv *": "ask", "declare *": "ask", "typeset *": "ask", "compgen *": "ask",
+
+      // Never.
+      "rm -r *": "deny", "rm -R *": "deny", "rm -f *": "deny", "rm -rf *": "deny",
+      "rm -fr *": "deny", "rm -Rf *": "deny", "rm -fR *": "deny",
+      "rm --recursive *": "deny", "rm --force *": "deny",
+      "find /*": "deny",
+
+      "git push *": "deny", "git reset --hard *": "deny",
+      "git clean -f *": "deny", "git clean -fd *": "deny",
+
+      "env": "deny", "printenv": "deny", "set": "deny", "export": "deny", "export -p": "deny",
+      "declare": "deny", "declare -p": "deny", "typeset": "deny", "typeset -p": "deny",
+
+      "gh auth *": "deny", "aws configure *": "deny", "aws sts *": "deny",
+      "aws secretsmanager *": "deny", "gcloud auth *": "deny", "docker login *": "deny",
+      "npm token *": "deny", "pass show *": "deny", "pass ls *": "deny",
+      "kubectl *secret*": "deny",
+
+      "sudo *": "deny", "sudoedit *": "deny", "su *": "deny", "doas *": "deny",
+      "pkexec *": "deny", "runuser *": "deny", "chroot *": "deny", "nsenter *": "deny",
+      "unshare *": "deny", "setpriv *": "deny", "capsh *": "deny",
+
+      "ssh *": "deny", "mosh *": "deny", "ssh-add *": "deny", "ssh-keygen *": "deny",
+      "ssh-agent *": "deny", "ssh-copy-id *": "deny", "gpg *": "deny", "gpg2 *": "deny",
+      "fc *": "deny", "history *": "deny",
+
+      "shutdown *": "deny", "reboot *": "deny", "halt *": "deny", "poweroff *": "deny",
+      "telinit *": "deny", "init *": "deny",
+
+      "crontab *": "deny", "at *": "deny", "batch *": "deny", "visudo *": "deny",
+      "passwd *": "deny", "chpasswd *": "deny", "useradd *": "deny", "usermod *": "deny",
+      "userdel *": "deny",
+
+      "iptables *": "deny", "ip6tables *": "deny", "nft *": "deny", "firewall-cmd *": "deny",
+      "ufw *": "deny", "pfctl *": "deny",
+
+      "setenforce *": "deny", "setsebool *": "deny", "semanage *": "deny",
+      "aa-teardown *": "deny", "aa-complain *": "deny", "aa-disable *": "deny",
+      "auditctl *": "deny",
+
+      "modprobe *": "deny", "insmod *": "deny", "rmmod *": "deny", "kextload *": "deny",
+      "kextunload *": "deny", "csrutil *": "deny", "spctl *": "deny", "nvram *": "deny",
+
+      "fdisk *": "deny", "sfdisk *": "deny", "cfdisk *": "deny", "gdisk *": "deny",
+      "sgdisk *": "deny", "parted *": "deny", "diskutil *": "deny", "wipefs *": "deny",
+      "mkfs*": "deny", "mkswap *": "deny", "swapon *": "deny", "swapoff *": "deny",
+      "losetup *": "deny", "chattr *": "deny", "shred *": "deny", "mkfifo *": "deny",
+      "mount *": "deny", "umount *": "deny",
+
+      "launchctl *": "deny", "systemctl *": "deny",
+      "op *": "deny", "security *": "deny", "keychain *": "deny", "vault *": "deny"
+    }
+  }
+}

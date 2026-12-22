@@ -12,15 +12,14 @@ install_jq() {
     return 1
   }
 
-  local TMPDIR=$(build_tmpdir jq)
   local PACKAGEREPO="https://github.com/jqlang/jq.git"
   local PACKAGEDIRNAME="jq-$JQ_VERSION"
 
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir jq) || return 1
 
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     git clone --depth 1 --branch jq-$JQ_VERSION $PACKAGEREPO $PACKAGEDIRNAME && \
     cd $PACKAGEDIRNAME && \
     git submodule update --init && \
@@ -34,10 +33,10 @@ install_jq() {
   if [ $? -ne 0 ]; then
     echo "jq build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }

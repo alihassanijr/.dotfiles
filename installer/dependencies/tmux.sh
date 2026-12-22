@@ -25,7 +25,6 @@ install_libevent() {
 
   echo "Installing dependency: libevent"
   
-  local TMPDIR=$(build_tmpdir libevent)
   local PACKAGEURL="https://github.com/libevent/libevent/archive/refs/tags/release-$LIBEVENT_VERSION-stable.tar.gz"
   local PACKAGETARNAME="libevent-release-$LIBEVENT_VERSION-stable.tar.gz"
   local PACKAGEDIRNAME="libevent-release-$LIBEVENT_VERSION-stable"
@@ -35,10 +34,10 @@ install_libevent() {
   fi
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir libevent) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xzf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -55,27 +54,26 @@ install_libevent() {
   if [ $? -ne 0 ]; then
     echo "Libevent build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 install_utf8proc() {
   echo "Installing dependency: utf8proc"
   
-  local TMPDIR=$(build_tmpdir utf8proc)
   local PACKAGEURL="https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v$UTF8PROC_VERSION.tar.gz"
   local PACKAGETARNAME="utf8proc.tar.gz"
   local PACKAGEDIRNAME="utf8proc-$UTF8PROC_VERSION/"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir utf8proc) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xzf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -85,12 +83,12 @@ install_utf8proc() {
   if [ $? -ne 0 ]; then
     echo "Utf8proc build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 install_tmux_dependencies() {
@@ -116,21 +114,20 @@ install_tmux_dependencies() {
 }
 
 build_tmux() {
-  local TMPDIR=$(build_tmpdir tmux)
   local PACKAGEURL=$TMUX_URL
   local PACKAGETARNAME="tmux-$TMUX_VERSION.tar.gz"
   local PACKAGEDIRNAME="tmux-$TMUX_VERSION/"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir tmux) || return 1
 
   if [[ "$_OS_NAME" == "darwin" ]]; then
     ADDITIONAL_TMUX_CONF_ARGS="-with-TERM=screen-256color"
     export CFLAGS="-Wno-error=int-conversion -Wno-error=implicit-function-declaration ${CFLAGS:-}"
   fi
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xzf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -146,12 +143,12 @@ build_tmux() {
   if [ $? -ne 0 ]; then
     echo "Tmux build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 install_tmux() {
@@ -166,16 +163,14 @@ install_tmux() {
 
 configure_tmux() {
   # Tmux config files
-  if program_exists tmux; then
-    if [[ $IS_PERSONAL -eq 1 ]]; then
-      echo "Linking PERSONAL tmux config"
-      link_file "$THISDIR/rcfiles/tmux/tmux.personal.conf" "$HOMEDIR/.tmux.conf"
-    else
-      echo "Linking default (remote) tmux config"
-      link_file "$THISDIR/rcfiles/tmux/tmux.conf" "$HOMEDIR/.tmux.conf"
-    fi
-
-    mkdir -p $HOMEDIR/.config/
-    link_directory "$THISDIR/config/tmux" "$HOMEDIR/.config/tmux"
+  if [[ $IS_PERSONAL -eq 1 ]]; then
+    echo "Linking PERSONAL tmux config"
+    link_file "$THISDIR/rcfiles/tmux/tmux.personal.conf" "$HOMEDIR/.tmux.conf"
+  else
+    echo "Linking default (remote) tmux config"
+    link_file "$THISDIR/rcfiles/tmux/tmux.conf" "$HOMEDIR/.tmux.conf"
   fi
+
+  mkdir -p $HOMEDIR/.config/
+  link_directory "$THISDIR/config/tmux" "$HOMEDIR/.config/tmux"
 }

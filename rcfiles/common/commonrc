@@ -1,9 +1,19 @@
 # Common rc
 # Things I want in all shells (specifically bash and zsh)
 
+# The caller or any commonrc hook can request a one-shot return from this sourced file.
+if [[ ${COMMONRC_EXIT:-} == 1 ]]; then
+  unset COMMONRC_EXIT
+  return 0
+fi
+
 # Untracked commonrc: loaded ahead of main commonrc
 if [[ -f $HOME/.commonrc-pre ]]; then
   source $HOME/.commonrc-pre
+fi
+if [[ ${COMMONRC_EXIT:-} == 1 ]]; then
+  unset COMMONRC_EXIT
+  return 0
 fi
 
 export LANG=en_US.UTF-8
@@ -177,6 +187,10 @@ fi
 if [[ -f $HOME/.commonrc-mid ]]; then
   source $HOME/.commonrc-mid
 fi
+if [[ ${COMMONRC_EXIT:-} == 1 ]]; then
+  unset COMMONRC_EXIT
+  return 0
+fi
 
 #####################
 # Aliases
@@ -205,6 +219,8 @@ alias whodat='ps haeo user | sort -u'
 alias lip="hostname -I | cut -d' ' -f1"
 alias gip="curl -s http://ipinfo.io/ip | cut -d'%' -f1"
 
+alias montifier='pi'
+
 # SSH-Agent (from scripts/)
 alias sagent='source sagent'
 
@@ -213,31 +229,6 @@ alias reset-term='stty sane'
 
 # git branch shorthand
 alias gbr='git branch --show-current'
-
-# because bureaucrats are here, a pain in my rear, getting used to it
-# and because there's two kinds of vibe coders: those with a conscience, and others.
-claude() {
-  CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS=1000000 \
-    CLAUDE_CODE_DISABLE_MOUSE_CLICKS=1 \
-    command claude \
-    --permission-mode manual \
-    --model "opus[1m]" \
-    --effort high \
-    --autocompact 1m \
-    --append-system-prompt "use tmnt skill, ALWAYS READ MEMORY.md" \
-    "$@"
-}
-claudef() {
-  CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS=1000000 \
-    CLAUDE_CODE_DISABLE_MOUSE_CLICKS=1 \
-    command claude \
-    --permission-mode manual \
-    --model "fable" \
-    --effort xhigh \
-    --autocompact 1m \
-    --append-system-prompt "use tmnt skill, ALWAYS READ MEMORY.md" \
-    "$@"
-}
 
 # kill current ssh agent process
 alias kssh='ssh-agent -k'
@@ -711,7 +702,7 @@ _ssh_commonrc() {
   local pre="export LOAD_PERSONAL_RC=1 && "
   local post=""
   local TARGET_PWD=$PWD
-  local TARGET_HOME=$HOME
+  local TARGET_HOME=""
   local TARGET_HIST=""
   local SHOULD_CHDIR=0
 
@@ -729,7 +720,7 @@ _ssh_commonrc() {
     esac
   done
 
-  if [[ $TARGET_HOME != "$HOME" ]]; then
+  if [[ -n $TARGET_HOME ]]; then
       pre="export HOME=\"$TARGET_HOME\" && ${pre}";
       TARGET_PWD="${PWD//$HOME/$TARGET_HOME}";
       TARGET_HIST="${TARGET_HIST//$HOME/$TARGET_HOME}";
@@ -751,8 +742,9 @@ _ssh_commonrc() {
   elif [[ -n $key ]]; then
     ssh_opts+=(-o AddKeysToAgent=yes)
   fi
+  # remote Bash expands HOME
   ssh -t "${ssh_opts[@]}" -o RemoteCommand=none "$node" \
-    "bash -c '${pre}source $TARGET_HOME/.commonrc && ${post}${cmd}'"
+    "bash -c '${pre}source \"\$HOME/.commonrc\" && ${post}${cmd}'"
 }
 
 # SMUX: SSH and then attach to tmux
@@ -802,4 +794,9 @@ update_shell
 # Untracked commonrc: loaded after main commonrc
 if [[ -f $HOME/.commonrc-post ]]; then
   source $HOME/.commonrc-post
+  # This is the last hook: preserve its status unless it requested a successful early return.
+  case ${COMMONRC_EXIT:-} in
+    1) unset COMMONRC_EXIT; return 0 ;;
+    *) return "$?" ;;
+  esac
 fi

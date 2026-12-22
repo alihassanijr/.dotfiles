@@ -4,17 +4,16 @@
 UV_VERSION="0.11.23"
 
 install_uv() {
-  local TMPDIR=$(build_tmpdir uv)
   local PACKAGEURLS=(
       "https://releases.astral.sh/github/uv/releases/download/$UV_VERSION/uv-installer.sh"
   )
   local PACKAGE_INSTALLER_FN="uv-installer.sh"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir uv) || return 1
 
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
       fetch_package $PACKAGE_INSTALLER_FN "${PACKAGEURLS[@]}" && \
       XDG_BIN_HOME=$LOCALDIR/bin \
       INSTALLER_NO_MODIFY_PATH=1 \
@@ -25,12 +24,12 @@ install_uv() {
   if [ $? -ne 0 ]; then
       echo "uv build failed."
       cd $THISDIR
-      rm -rf $TMPDIR
+      rm -rf $TMP_BUILD_DIR
       return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 preconfigure_uv() {

@@ -5,16 +5,15 @@
 FZF_VERSION="0.73.1"
 
 install_fzf() {
-    local TMPDIR=$(build_tmpdir fzf)
     local PACKAGEURL="https://github.com/junegunn/fzf/archive/refs/tags/v$FZF_VERSION.tar.gz"
     local PACKAGETARNAME="fzf-$FZF_VERSION.tar.gz"
     local PACKAGEDIRNAME="fzf-$FZF_VERSION"
 
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir fzf) || return 1
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         fetch_package $PACKAGETARNAME $PACKAGEURL && \
         tar -xzf $PACKAGETARNAME && \
         rm $PACKAGETARNAME && \
@@ -29,10 +28,10 @@ install_fzf() {
     if [ $? -ne 0 ]; then
         echo "fzf build failed."
         cd $THISDIR
-        rm -rf $TMPDIR
+        rm -rf $TMP_BUILD_DIR
         return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

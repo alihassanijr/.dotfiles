@@ -5,7 +5,6 @@ PROCPS_VERSION="4.0.4"
 install_watch() {
   echo "Installing procps/watch"
 
-  local TMPDIR=$(build_tmpdir watch)
   local PACKAGEURLS=(
     "https://downloads.sourceforge.net/project/procps-ng/Production/procps-ng-$PROCPS_VERSION.tar.xz"
     "https://newcontinuum.dl.sourceforge.net/project/procps-ng/Production/procps-ng-$PROCPS_VERSION.tar.xz"
@@ -14,16 +13,16 @@ install_watch() {
   local PACKAGEDIRNAME="procps-ng-$PROCPS_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir watch) || return 1
 
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
       fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
       tar -xf $PACKAGETARNAME && \
       rm $PACKAGETARNAME && \
       cd $PACKAGEDIRNAME && \
       ./configure \
-        --prefix=$TMPDIR/build/ \
+        --prefix=$TMP_BUILD_DIR/build/ \
         --disable-dependency-tracking \
         --disable-nls \
         --enable-watch8bit \
@@ -39,10 +38,10 @@ install_watch() {
   if [ $? -ne 0 ]; then
     echo "procps/watch build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }

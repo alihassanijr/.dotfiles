@@ -6,7 +6,6 @@ AUTOCONF_VERSION="2.72"
 install_autoconf() {
     check_hard_dependency "m4"
 
-    local TMPDIR=$(build_tmpdir autoconf)
     local PACKAGEURLS=(
         "https://ftpmirror.gnu.org/gnu/autoconf/autoconf-$AUTOCONF_VERSION.tar.gz"
         "https://ftp.gnu.org/gnu/autoconf/autoconf-$AUTOCONF_VERSION.tar.gz"
@@ -15,10 +14,10 @@ install_autoconf() {
     local PACKAGEDIRNAME="autoconf-$AUTOCONF_VERSION"
     
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir autoconf) || return 1
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
         tar -xzf $PACKAGETARNAME && \
         rm $PACKAGETARNAME && \
@@ -30,10 +29,10 @@ install_autoconf() {
     if [ $? -ne 0 ]; then
       echo "autoconf build failed."
       cd $THISDIR
-      rm -rf $TMPDIR
+      rm -rf $TMP_BUILD_DIR
       return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

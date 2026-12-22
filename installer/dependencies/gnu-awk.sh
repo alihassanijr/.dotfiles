@@ -6,7 +6,6 @@ AWK_VERSION="5.4.0"
 install_gnu_awk() {
   echo "Installing dependency: gnu awk"
   
-  local TMPDIR=$(build_tmpdir gnu_awk)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/gawk/gawk-$AWK_VERSION.tar.xz"
     "https://ftp.gnu.org/gnu/gawk/gawk-$AWK_VERSION.tar.xz"
@@ -15,10 +14,10 @@ install_gnu_awk() {
   local PACKAGEDIRNAME="gawk-$AWK_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir gnu_awk) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
     tar -xf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -32,10 +31,10 @@ install_gnu_awk() {
   if [ $? -ne 0 ]; then
     echo "gnu awk build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }

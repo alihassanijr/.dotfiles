@@ -49,16 +49,50 @@ fetch_package() {
   return 1
 }
 
-build_tmpdir() {
-  # Pick a build temp dir. Under BUILD_ONLY (containerized builds that ship the
-  # tree) use an OS-generated tmp dir to avoid conflicts and keep $THISDIR clean;
-  # otherwise use a predictable local dir under $THISDIR.
-  local NAME=$1
-  if [[ "$BUILD_ONLY" -eq 1 ]]; then
-    mktemp -d
+verify_sha256() {
+  # Usage: verify_sha256 <file> <expected_hash>
+  local FILE=$1
+  local EXPECTED=$2
+  local ACTUAL
+  if program_exists shasum; then
+    ACTUAL=$(shasum -a 256 "$FILE" | awk '{print $1}')
+  elif program_exists sha256sum; then
+    ACTUAL=$(sha256sum "$FILE" | awk '{print $1}')
   else
-    echo "$THISDIR/tmp_$NAME"
+    echo "No sha256 tool (shasum/sha256sum) found; cannot verify $FILE."
+    return 1
   fi
+  if [[ "$ACTUAL" != "$EXPECTED" ]]; then
+    echo "Hash mismatch for $FILE"
+    echo "  expected: $EXPECTED"
+    echo "  actual:   $ACTUAL"
+    return 1
+  fi
+}
+
+build_tmpdir() {
+  # Create and print a fresh build temp dir. Under BUILD_ONLY (containerized builds
+  # that ship the tree) use an OS-generated tmp dir to avoid conflicts and keep
+  # $THISDIR clean; otherwise reset a predictable local dir under $THISDIR.
+  local NAME=$1
+  if [[ -z "$NAME" ]]; then
+    err "build_tmpdir: missing name" >&2
+    return 1
+  fi
+  local DIR
+  if [[ "$BUILD_ONLY" -eq 1 ]]; then
+    DIR=$(mktemp -d) || {
+      err "build_tmpdir: mktemp -d failed for $NAME" >&2
+      return 1
+    }
+  else
+    DIR="$THISDIR/tmp_$NAME"
+    rm -rf "$DIR" && mkdir -p "$DIR" || {
+      err "build_tmpdir: failed to prepare $DIR" >&2
+      return 1
+    }
+  fi
+  echo "$DIR"
 }
 
 require_gcc17_pin() {
@@ -200,9 +234,73 @@ configure_dependency() {
     dim "BUILD_ONLY set; skipping configuration of $DEP_NAME"
     return 0
   fi
+  # Alacritty can be a GUI-only install. Include Brew for this lookup, not for builds.
+  if [[ "$DEP_NAME" != "alacritty" ]] &&
+      ! PATH="$PATH:$BREWDIR/bin" program_exists "$DEP_NAME"; then
+    dim "$DEP_NAME not installed; skipping configuration."
+    return 0
+  fi
   echo "Configuring $DEP_NAME..."
   $CONFIGURATION_FUNCTION
 }
+
+# update_json SRC DST [SECTION]: recursively update DST from SRC, preserving unrelated keys.
+# If specified, SECTION must be an object in SRC and, when present, in DST.
+update_json() (
+  local SRC=$1 DST=$2 SECTION=${3:-}
+  local BASE=$DST ACTION=Updated JSON_TEMP_FILE
+
+  if ! program_exists jq; then
+    err "Cannot update $DST: jq is required." >&2
+    return 1
+  fi
+
+  if [[ ! -f $SRC || ( ( -e $DST || -L $DST ) && ! -f $DST ) ]]; then
+    err "Cannot update $DST from $SRC: expected regular files, not directories or broken links." >&2
+    return 1
+  fi
+
+  if [[ -L $DST ]]; then
+    ACTION="Converted symlink to local file:"
+  elif [[ ! -e $DST ]]; then
+    BASE=$SRC
+    ACTION=Created
+  fi
+
+  # Stage beside the destination. Renaming replaces a legacy link, never its target.
+  JSON_TEMP_FILE=$(mktemp "$DST.tmp.XXXXXXXX") || return 1
+  trap 'rm -f "$JSON_TEMP_FILE"' EXIT
+
+  if ! jq -n --slurpfile base "$BASE" --slurpfile ref "$SRC" \
+      --arg section "$SECTION" --arg action "$ACTION" '
+    def config:
+      if length != 1 or (.[0] | type) != "object" then error("expected one JSON object")
+      else .[0] end;
+
+    ($base | config) as $old |
+    ($ref | config) as $patch |
+
+    if $section != "" and (
+      ($patch[$section] | type) != "object" or
+      (($old | has($section)) and ($old[$section] | type) != "object")
+    )
+    then error("expected an object for \($section)")
+    else $old * $patch | select($action != "Updated" or . != $old) end
+  ' > "$JSON_TEMP_FILE"; then
+    err "Failed to update $DST from $SRC. Left it untouched." >&2
+    return 1
+  fi
+
+  if [[ ! -s $JSON_TEMP_FILE ]]; then
+    dim "$DST already up to date."
+    return 0
+  fi
+
+  mv -f "$JSON_TEMP_FILE" "$DST" || return 1
+  trap - EXIT
+
+  ok "$ACTION $DST (from $SRC)"
+)
 
 # Symlink helpers
 # -----------------------------------------------------------------------------
@@ -242,6 +340,7 @@ _link_path() {
     fi
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
       warn "WARNING: refused to remove $DST; cannot link $SRC."
+      return 0
     fi
     rm -rf "$DST"
   fi

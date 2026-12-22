@@ -108,10 +108,7 @@ ensure_vifm
 ensure_bash
 ensure_zsh
 ensure_fzf
-
-# Coding agents
-ensure_claude
-ensure_codex
+ensure_pi
 
 # Fancy alternatives
 ensure_bat              # alternative to cat
@@ -137,7 +134,6 @@ if [[ "$BUILD_ONLY" -ne 1 ]]; then
   link_commonrc
   link_bashrc
   link_git_config
-  link_agentfiles
 
   # Fix permissions
   fix_permissions

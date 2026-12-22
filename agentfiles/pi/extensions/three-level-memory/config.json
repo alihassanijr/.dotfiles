@@ -1,0 +1,13 @@
+{
+  "autoLoadSkills": [
+    {
+      "name": "tmnt",
+      "off": ["stop tmnt", "normal mode"],
+      "on": ["tmnt mode", "use tmnt", "talk like ninja"]
+    },
+    {
+      "name": "astra-comical",
+      "modelContains": ["gpt", "astra"]
+    }
+  ]
+}

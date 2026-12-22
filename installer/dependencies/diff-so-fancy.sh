@@ -8,16 +8,15 @@ DIFF_SO_FANCY_VERSION="1.4.10"
 
 install_diff_so_fancy() {
     echo "Setting up diff-so-fancy"
-    local TMPDIR=$(build_tmpdir diff_so_fancy)
     local PACKAGEURL="https://github.com/so-fancy/diff-so-fancy/archive/refs/tags/v$DIFF_SO_FANCY_VERSION.tar.gz"
     local PACKAGETARNAME="diff-so-fancy-$DIFF_SO_FANCY_VERSION.tar.gz"
     local PACKAGEDIRNAME="diff-so-fancy-$DIFF_SO_FANCY_VERSION"
 
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir diff_so_fancy) || return 1
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         fetch_package $PACKAGETARNAME $PACKAGEURL && \
         tar -xzf $PACKAGETARNAME && \
         rm $PACKAGETARNAME && \
@@ -30,12 +29,12 @@ install_diff_so_fancy() {
     if [ $? -ne 0 ]; then
         echo "diff-so-fancy build failed."
         cd $THISDIR
-        rm -rf $TMPDIR
+        rm -rf $TMP_BUILD_DIR
         return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }
 
 configure_diff_so_fancy() {

@@ -35,8 +35,7 @@ tags
 .DS_Store
 .AppleDouble
 .LSOverride
-Icon[
-]
+Icon[]
 
 # Thumbnails
 ._*
@@ -75,10 +74,3 @@ Temporary Items
 
 # Log files created by default by the nohup command
 nohup.out
-
-###########################################################################
-# Coding agents
-###########################################################################
-
-# Claude Code per-machine project settings (permissions granted locally)
-.claude/settings.local.json

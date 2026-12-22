@@ -4,7 +4,6 @@
 PARALLEL_VERSION="20260522"
 
 install_parallel() {
-  local TMPDIR=$(build_tmpdir parallel)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/parallel/parallel-$PARALLEL_VERSION.tar.bz2"
     "https://ftp.gnu.org/gnu/parallel/parallel-$PARALLEL_VERSION.tar.bz2"
@@ -13,10 +12,10 @@ install_parallel() {
   local PACKAGEDIRNAME="parallel-$PARALLEL_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir parallel) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
     tar -xf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -28,9 +27,9 @@ install_parallel() {
   if [ $? -ne 0 ]; then
     echo "parallel build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }

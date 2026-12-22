@@ -18,7 +18,6 @@ install_pcre2() {
 
   echo "Installing dependency: pcre2"
   
-  local TMPDIR=$(build_tmpdir pcre2)
   local PACKAGEURL="https://github.com/PCRE2Project/pcre2/releases/download/pcre2-$PCRE2_VERSION/pcre2-$PCRE2_VERSION.tar.bz2"
   local PACKAGETARNAME="pcre2-$PCRE2_VERSION.tar.bz2"
   local PACKAGEDIRNAME="pcre2-$PCRE2_VERSION"
@@ -28,10 +27,10 @@ install_pcre2() {
   fi
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir pcre2) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -54,12 +53,12 @@ install_pcre2() {
   if [ $? -ne 0 ]; then
     echo "pcre2 build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 build_zsh() {
@@ -69,16 +68,15 @@ build_zsh() {
     return 1
   }
 
-  local TMPDIR=$(build_tmpdir zsh)
   local PACKAGEURL="https://downloads.sourceforge.net/project/zsh/zsh/$ZSH_PKG_VERSION/zsh-$ZSH_PKG_VERSION.tar.xz"
   local PACKAGETARNAME="zsh-$ZSH_PKG_VERSION.tar.xz"
   local PACKAGEDIRNAME="zsh-$ZSH_PKG_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir zsh) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -105,11 +103,11 @@ build_zsh() {
   if [ $? -ne 0 ]; then
     echo "zsh build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
 
 install_zsh() {

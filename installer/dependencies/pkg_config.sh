@@ -6,22 +6,21 @@ PKG_CONFIG_VERSION="0.29.2"
 install_pkg_config() {
     echo "Installing pkg-config"
 
-    local TMPDIR=$(build_tmpdir pkg-config)
     local PACKAGEURL="https://pkgconfig.freedesktop.org/releases/pkg-config-$PKG_CONFIG_VERSION.tar.gz"
     local PACKAGETARNAME="pkg-config-$PKG_CONFIG_VERSION.tar.gz"
     local PACKAGEDIRNAME="pkg-config-$PKG_CONFIG_VERSION"
     
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
+    local TMP_BUILD_DIR
+    TMP_BUILD_DIR=$(build_tmpdir pkg-config) || return 1
 
-    cd $TMPDIR && \
+    cd $TMP_BUILD_DIR && \
         curl -o $PACKAGETARNAME $PACKAGEURL && \
         tar -xzf $PACKAGETARNAME && \
         rm $PACKAGETARNAME
 
     if [[ "$_OS_NAME" == "darwin" ]]; then
-        cd $TMPDIR && \
+        cd $TMP_BUILD_DIR && \
             cd $PACKAGEDIRNAME && \
             CFLAGS="-Wno-int-conversion" ./configure \
               --with-internal-glib \
@@ -39,7 +38,7 @@ install_pkg_config() {
             local -x CFLAGS="-std=gnu17 $CFLAGS"
         fi
 
-        cd $TMPDIR && \
+        cd $TMP_BUILD_DIR && \
             cd $PACKAGEDIRNAME && \
             ./configure \
               --with-internal-glib \
@@ -53,10 +52,10 @@ install_pkg_config() {
     if [ $? -ne 0 ]; then
         echo "pkg-config build failed."
         cd $THISDIR
-        rm -rf $TMPDIR
+        rm -rf $TMP_BUILD_DIR
         return 1
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

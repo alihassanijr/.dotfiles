@@ -5,14 +5,10 @@
 TRE_VERSION="0.4.0"
 
 install_tre() {
-    local TMPDIR=$(build_tmpdir tre)
     local TREURL=""
     local arch="$(uname -m)"
 
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
-    mkdir -p $TMPDIR/tre
 
     if [[ "$_OS_NAME" == "darwin" ]] && [[ "$arch" == "arm64" ]]; then
         TREURL="https://github.com/dduan/tre/releases/download/v$TRE_VERSION/tre-v$TRE_VERSION-aarch64-apple-darwin.tar.gz"
@@ -30,12 +26,15 @@ install_tre() {
         TREURL="https://github.com/alihassanijr/tre/releases/download/v$TRE_VERSION/tre-v$TRE_VERSION-aarch64-unknown-linux-musl.tar.gz"
     fi
     if [[ "$TREURL" != "" ]]; then
+        local TMP_BUILD_DIR
+        TMP_BUILD_DIR=$(build_tmpdir tre) || return 1
+        mkdir -p $TMP_BUILD_DIR/tre
         echo "Fetching static tre binaries"
-        cd $TMPDIR && fetch_package "$(basename $TREURL)" $TREURL && tar -xzf tre*.tar.gz -C tre/ && rm tre*.tar.gz && mv tre/tre $LOCALDIR/bin/tre
+        cd $TMP_BUILD_DIR && fetch_package "$(basename $TREURL)" $TREURL && tar -xzf tre*.tar.gz -C tre/ && rm tre*.tar.gz && mv tre/tre $LOCALDIR/bin/tre
         if [ $? -ne 0 ]; then
             echo "Failed to fetch/install tre."
             cd $THISDIR
-            rm -rf $TMPDIR
+            rm -rf $TMP_BUILD_DIR
             return 1
         fi
     else
@@ -45,5 +44,5 @@ install_tre() {
         return 1
     fi
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

@@ -5,7 +5,6 @@ GETTEXT_VERSION="0.22.5"
 install_gettext() {
   echo "Installing gettext"
 
-  local TMPDIR=$(build_tmpdir gettext)
   local PACKAGEURLS=(
     "https://ftpmirror.gnu.org/gnu/gettext/gettext-$GETTEXT_VERSION.tar.gz"
     "https://ftp.gnu.org/gnu/gettext/gettext-$GETTEXT_VERSION.tar.gz"
@@ -14,10 +13,10 @@ install_gettext() {
   local PACKAGEDIRNAME="gettext-$GETTEXT_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir gettext) || return 1
 
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
       fetch_package $PACKAGETARNAME "${PACKAGEURLS[@]}" && \
       tar -xzf $PACKAGETARNAME && \
       rm $PACKAGETARNAME && \
@@ -41,10 +40,10 @@ install_gettext() {
   if [ $? -ne 0 ]; then
     echo "gettext build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
 
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }

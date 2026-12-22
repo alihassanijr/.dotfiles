@@ -5,7 +5,6 @@
 LSD_VERSION="v1.1.5"
 
 install_lsd() {
-    local TMPDIR=$(build_tmpdir lsd)
     local LSDURL=""
     local arch="$(uname -m)"
 
@@ -29,8 +28,6 @@ install_lsd() {
     fi
 
     cd $THISDIR
-    rm -rf $TMPDIR
-    mkdir -p $TMPDIR
 
     if [[ "$_OS_NAME" == "darwin" ]] && [[ "$arch" == "arm64" ]]; then
         LSDURL="https://github.com/lsd-rs/lsd/releases/download/$LSD_VERSION/lsd-$LSD_VERSION-aarch64-apple-darwin.tar.gz"
@@ -44,8 +41,10 @@ install_lsd() {
         LSDURL="https://github.com/lsd-rs/lsd/releases/download/$LSD_VERSION/lsd-$LSD_VERSION-aarch64-unknown-linux-gnu.tar.gz"
     fi
     if [[ "$LSDURL" != "" ]]; then
+        local TMP_BUILD_DIR
+        TMP_BUILD_DIR=$(build_tmpdir lsd) || return 1
         echo "Fetching static LSD binaries"
-        cd $TMPDIR && \
+        cd $TMP_BUILD_DIR && \
             fetch_package "$(basename $LSDURL)" $LSDURL && \
             tar -xzf lsd*.tar.gz && \
             rm lsd*.tar.gz && \
@@ -54,7 +53,7 @@ install_lsd() {
         if [ $? -ne 0 ]; then
             echo "Failed to fetch/install LSD."
             cd $THISDIR
-            rm -rf $TMPDIR
+            rm -rf $TMP_BUILD_DIR
             return 1
         fi
     else
@@ -64,5 +63,5 @@ install_lsd() {
         return 1
     fi
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
 }

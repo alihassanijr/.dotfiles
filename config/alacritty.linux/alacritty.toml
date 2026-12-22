@@ -21,30 +21,24 @@ TERM = "xterm-256color"
 size = 11.0
 
 [font.bold]
-family = "Hack Nerd Font Mono"
 style = "Bold"
 
 [font.bold_italic]
-family = "Hack Nerd Font Mono"
 style = "Bold Italic"
 
 [font.italic]
-family = "Hack Nerd Font Mono"
 style = "Italic"
 
 [font.normal]
-family = "Hack Nerd Font Mono"
+family = "JetBrainsMono Nerd Font Mono"
 style = "Regular"
+
+# May need the macOS Shift+Enter binding if Pi submits instead of inserting a newline in tmux.
 
 [[keyboard.bindings]]
 action = "Paste"
 key = "V"
 mods = "Control"
-
-[[keyboard.bindings]]
-chars = "\u0015"
-key = "Back"
-mods = "Super"
 
 [[keyboard.bindings]]
 chars = "\u001Bb"
@@ -59,32 +53,6 @@ mods = "Alt"
 [[keyboard.bindings]]
 action = "ToggleViMode"
 key = "Escape"
-mods = "Control"
-
-# Fuck you, Claude!
-[[keyboard.bindings]]
-action = "None"
-key = "U"
-mods = "Control"
-
-[[keyboard.bindings]]
-action = "None"
-key = "M"
-mods = "Control"
-
-[[keyboard.bindings]]
-action = "None"
-key = "H"
-mods = "Control"
-
-[[keyboard.bindings]]
-action = "None"
-key = "["
-mods = "Control"
-
-[[keyboard.bindings]]
-action = "None"
-key = "P"
 mods = "Control"
 
 [mouse]

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://pi.dev/schemas/keybindings.schema.json",
+  "app.model.select": [],
+  "app.tree.filter.labeledOnly": [],
+  "app.model.cycleForward": [],
+  "app.model.cycleBackward": [],
+  "app.thinking.cycle": [],
+  "tui.editor.deleteWordBackward": ["alt+backspace"],
+  "tui.editor.deleteToLineStart": [],
+  "tui.editor.deleteToLineEnd": [],
+  "tui.editor.undo": ["ctrl+-", "ctrl+_"],
+  "tui.altScreen.pageUp": ["pageUp", "ctrl+b"],
+  "tui.altScreen.pageDown": ["pageDown", "ctrl+f"],
+  "app.models.toggleProvider": [],
+  "app.session.togglePath": []
+}

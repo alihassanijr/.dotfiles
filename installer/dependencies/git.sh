@@ -11,16 +11,15 @@ install_git() {
     MAKECMND="make"
   fi
 
-  local TMPDIR=$(build_tmpdir git)
   local PACKAGEURL="https://mirrors.edge.kernel.org/pub/software/scm/git/git-$GIT_VERSION.tar.xz"
   local PACKAGETARNAME="git-$GIT_VERSION.tar.xz"
   local PACKAGEDIRNAME="git-$GIT_VERSION"
   
   cd $THISDIR
-  rm -rf $TMPDIR
-  mkdir -p $TMPDIR
+  local TMP_BUILD_DIR
+  TMP_BUILD_DIR=$(build_tmpdir git) || return 1
   
-  cd $TMPDIR && \
+  cd $TMP_BUILD_DIR && \
     fetch_package $PACKAGETARNAME $PACKAGEURL && \
     tar -xf $PACKAGETARNAME && \
     rm $PACKAGETARNAME && \
@@ -33,9 +32,9 @@ install_git() {
   if [ $? -ne 0 ]; then
     echo "git build failed."
     cd $THISDIR
-    rm -rf $TMPDIR
+    rm -rf $TMP_BUILD_DIR
     return 1
   fi
   cd $THISDIR
-  rm -rf $TMPDIR
+  rm -rf $TMP_BUILD_DIR
 }
