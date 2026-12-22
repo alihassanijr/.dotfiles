@@ -9,6 +9,7 @@ import { memoryReport, tilde } from "../../shared/memory-report.ts";
 import { clipLeft, frame, paint } from "../../shared/review-panel/panel.ts";
 import { extensionColor } from "../../shared/theme.ts";
 import type { FooterView } from "../montifier-footer/index.ts";
+import type { Observation } from "../montifier-gpt-therapy/diagnostics.ts";
 import { regularTranscriptArea, transcriptView } from "../montifier/vim/compat.ts";
 import { cycle, panelCatalog, type PanelMode, refreshTime, toggle } from "./panel.ts";
 
@@ -45,7 +46,7 @@ function starred(caption: string, width: number): string {
 }
 
 function draw(view: FooterView, width: number, height: number, detailed: boolean,
-  catalog: ReturnType<typeof panelCatalog>, showShortcutHint: boolean): string[] {
+  catalog: ReturnType<typeof panelCatalog>, showShortcutHint: boolean, therapy?: Observation): string[] {
   const { theme, usage } = view;
   // Never draw over the composer, a permission dialog or the file preview above it.
   if (width < 22 || height < 5) return [];
@@ -78,6 +79,11 @@ function draw(view: FooterView, width: number, height: number, detailed: boolean
     }
   };
   const tail = (text: string) => theme.style(clipLeft(plain(text), room), { fg: value });
+  if (detailed && therapy?.mismatchedModel) {
+    rows.push(theme.style(`MODEL ID MISMATCH: ${plain(therapy.mismatchedModel)}`, {
+      fg: "error", bold: true,
+    }));
+  }
   field("Path", tail(tilde(view.cwd)));
   field("Branch", view.branch ? tail(view.branch) : theme.fg("dim", "—"));
 
@@ -103,6 +109,15 @@ function draw(view: FooterView, width: number, height: number, detailed: boolean
     field("Context", limit ? `${tokens} / ${limit} tokens` : tokens);
     field("Refresh", refreshTime(memory?.refreshedAt), 2);
     if (tools.length) field("Catalog", tools.map(plain).join(", "), 3);
+
+    if (therapy) {
+      const reported = therapy.finishedAs ?? therapy.startedAs;
+      section(`OpenAI: ${plain(therapy.errorCode ?? therapy.outcome)}`);
+      field("Request", plain(therapy.requested));
+      field("Reported", reported ? plain(reported) : "unknown");
+      field("Effort", `${plain(therapy.effort)}, verbosity: ${plain(therapy.verbosity)}`);
+      field("Thinking", `${therapy.reasoningTokens ?? "unknown"} tokens`);
+    }
 
     if (memory?.notes.length) {
       section("Inlined notes");
@@ -135,6 +150,7 @@ export default function montifierPanel(pi: ExtensionAPI): void {
   let mode: PanelMode = "brief";
   let vim = false;
   let view: FooterView | undefined;
+  let therapy: Observation | undefined;
   let overlay: OverlayHandle | undefined;
   let unsubscribe: (() => void) | undefined;
   const catalog = panelCatalog(() => pi.getAllTools());
@@ -160,7 +176,7 @@ export default function montifierPanel(pi: ExtensionAPI): void {
           const area = tui.mode === "regular" ? regularTranscriptArea(tui) : undefined;
           options.row = area?.row ?? 0;
           const height = area?.height ?? transcriptView(tui)?.viewportHeight ?? 0;
-          return draw(mounted, width, height, mode === "detailed", catalog, showShortcutHint);
+          return draw(mounted, width, height, mode === "detailed", catalog, showShortcutHint, therapy);
         },
         invalidate: catalog.invalidate,
       }, options);
@@ -172,6 +188,10 @@ export default function montifierPanel(pi: ExtensionAPI): void {
     remove();
     view = data as FooterView | undefined;
     update();
+  });
+  pi.events.on("montifier:therapy", (data) => {
+    therapy = data as Observation | undefined;
+    if (mode === "detailed" && !vim) view?.tui.requestRender();
   });
   pi.events.on("montifier:vim-mode", (data) => {
     vim = (data as { open: boolean }).open;
@@ -202,6 +222,7 @@ export default function montifierPanel(pi: ExtensionAPI): void {
     unsubscribe?.();
     remove();
     view = undefined;
+    therapy = undefined;
     mode = "brief";
     vim = false;
   });

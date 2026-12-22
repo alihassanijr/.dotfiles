@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { type Color, mixColors, type TUI } from "@earendil-works/pi-tui";
 import { extensionColor } from "../../shared/theme.ts";
+import type { ComposerActivity } from "./editor.ts";
 
 const FrameMs = 200;
 const CycleFrames = 16;
@@ -66,15 +67,13 @@ function watchPaneFocus(tui: TUI, onFocus: (focused: boolean) => void): (() => v
 }
 
 export function attachWorkingIndicator(pi: ExtensionAPI, tui: TUI, ui: ExtensionUIContext) {
-  // An empty frame list stops Pi's loader interval without removing the Working message.
-  ui.setWorkingIndicator({ frames: [] });
   const { theme } = ui;
-  const workingColor = () => extensionColor(theme, "montifier.composer.working", "accent");
+  let activity: ComposerActivity;
+  const activityColor = () => extensionColor(theme, `montifier.composer.${activity}`, "accent");
 
   // Focus reports are transitions, not a query for the initial state.
   let paneFocused = true;
   let composerFocused = true;
-  let working = false;
   let pending = false;
   let resumeAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -84,8 +83,8 @@ export function attachWorkingIndicator(pi: ExtensionAPI, tui: TUI, ui: Extension
   function advance(): void {
     step = (step + 1) % CycleFrames;
     const amount = (1 - Math.cos(2 * Math.PI * step / CycleFrames)) / 2;
-    const peak = extensionColor(theme, "montifier.composer.glow", "text");
-    glow = mixColors(workingColor(), peak, amount, "srgb");
+    const peak = extensionColor(theme, `montifier.composer.${activity}Glow`, "text");
+    glow = mixColors(activityColor(), peak, amount, "srgb");
     tui.requestRender();
     timer = setTimeout(advance, FrameMs);
   }
@@ -95,7 +94,7 @@ export function attachWorkingIndicator(pi: ExtensionAPI, tui: TUI, ui: Extension
     clearTimeout(timer);
     step = 0;
     glow = undefined;
-    if (!working || pending || !paneFocused || !composerFocused) return;
+    if (!activity || pending || !paneFocused || !composerFocused) return;
     const remaining = resumeAt - performance.now();
     timer = setTimeout(advance, remaining > 0 ? remaining : FrameMs);
   }
@@ -104,7 +103,7 @@ export function attachWorkingIndicator(pi: ExtensionAPI, tui: TUI, ui: Extension
     if (paneFocused === focused) return;
     paneFocused = focused;
     schedule();
-    if (working && !pending && composerFocused) tui.requestRender();
+    if (activity && !pending && composerFocused) tui.requestRender();
   });
   if (!unwatch) ui.notify("Montifier: terminal focus reporting unavailable", "warning");
 
@@ -118,11 +117,11 @@ export function attachWorkingIndicator(pi: ExtensionAPI, tui: TUI, ui: Extension
   return {
     frame(text: string): string {
       const fg = pending ? extensionColor(theme, "montifier.composer.pending", "warning") :
-        working ? glow ?? workingColor() : extensionColor(theme, "montifier.composer.border", "text");
+        activity ? glow ?? activityColor() : extensionColor(theme, "montifier.composer.border", "text");
       return theme.style(text, { fg, bold: true });
     },
-    onWorking(active: boolean) {
-      working = active;
+    onActivity(next: ComposerActivity) {
+      activity = next;
       schedule();
     },
     onFocus(focused: boolean) {
@@ -130,7 +129,7 @@ export function attachWorkingIndicator(pi: ExtensionAPI, tui: TUI, ui: Extension
       schedule();
     },
     onInput() {
-      if (!working) return;
+      if (!activity) return;
       resumeAt = performance.now() + TypingPauseMs;
       schedule();
     },
@@ -138,7 +137,6 @@ export function attachWorkingIndicator(pi: ExtensionAPI, tui: TUI, ui: Extension
       clearTimeout(timer);
       unsubscribe();
       unwatch?.();
-      ui.setWorkingIndicator();
     },
   };
 }

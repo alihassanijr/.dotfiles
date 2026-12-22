@@ -1,3 +1,4 @@
+<!-- AI-generated. Verify against the code before trusting any claim here. -->
 # Montifier panel
 
 The Montifier panel sits at the top right of the visible transcript in regular and fullscreen
@@ -18,6 +19,10 @@ It covers the text beneath it without changing line wraps or taking keyboard foc
   tool counts per MCP namespace and inlined note sizes. Refresh means the prompt memory was
   rebuilt, including on `/reload`, not that a note changed. Sizes are UTF-8 bytes of the note
   body in the prompt, not tokens or file sizes.
+* **OpenAI** appears above the inlined notes in Detailed when [GPT therapy](../montifier-gpt-therapy/README.md#inspect-a-request)
+  observes a request. It shows requested and reported model IDs, effort, verbosity and reasoning
+  tokens. A model ID mismatch appears in red at the top. Use `/therapy-status` for HTTP details
+  or when the panel is too short.
 
 Both views count non-hidden tools in Pi's local catalog. The first redraw after three seconds
 refreshes the count, as does the transition from Pi's MCP status to the server count. The panel

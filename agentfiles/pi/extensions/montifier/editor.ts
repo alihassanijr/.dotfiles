@@ -12,9 +12,12 @@ const Heavy = (rule: string) => rule.replaceAll("─", "━");
 // Pi loads each extension separately. montifier-prompt-management builds the composer from
 // its own copy of this module, so share Montifier's frame and activity handlers across copies.
 const ComposerSlot = Symbol.for("montifier.composer");
+type Indicator = Parameters<CustomEditor["setWorkingStatusIndicator"]>[0];
+export type ComposerActivity = NonNullable<Indicator>["kind"] | undefined;
+
 interface ComposerHooks {
   frame(text: string): string;
-  onWorking(active: boolean): void;
+  onActivity(activity: ComposerActivity): void;
   onFocus(focused: boolean): void;
   onInput(): void;
 }
@@ -75,12 +78,12 @@ export class MontifierEditor extends CustomEditor {
     super.setText(next);
   }
 
-  // Follow the actual Working status, not retries or compaction in the same editor slot.
-  override setWorkingStatusIndicator(
-    indicator: Parameters<CustomEditor["setWorkingStatusIndicator"]>[0],
-  ): void {
+  // Pi sends all four statuses through this slot. An empty frame list stops the loader's
+  // animation but leaves its message, cancellation hint and separate retry countdown intact.
+  override setWorkingStatusIndicator(indicator: Indicator): void {
     super.setWorkingStatusIndicator(indicator);
-    hooks[ComposerSlot]?.onWorking(indicator?.kind === "working");
+    hooks[ComposerSlot]?.onActivity(indicator?.kind);
+    indicator?.setIndicator({ frames: [] });
   }
 
   override handleInput(data: string): void {

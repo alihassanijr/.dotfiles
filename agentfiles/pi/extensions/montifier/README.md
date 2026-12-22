@@ -30,11 +30,14 @@ prevents cleanup, `printf '\033]111\007'` in that pane resets it. Both Alacritty
 [JetBrainsMono Nerd Font Mono](../../../../README.md#resources); their normal background and
 opacity are unchanged.
 
-The editable draft has a bold frame with square corners (`┏━┓`). The frame is white when idle.
-While Pi is working, the frame pulses between two light shades of Old Glory Red every 3.2 seconds.
-The working message stays in the top border without a spinner. The pulse runs at five frames per
-second only while the pane and composer have focus. Typing pauses it until 750 ms after the last
-key. A pending permission turns the frame solid amber, even before the dialog opens.
+The editable draft has a bold frame with square corners (`┏━┓`). Its top border shows Pi's
+status message, including cancellation hints and the retry countdown, without a spinner. The
+frame is white when idle and pulses in a different color for each activity: light Old Glory Red
+for work, blue for compaction, lavender for branch summaries and orange for retries.
+
+Each pulse lasts 3.2 seconds at five frames per second. It runs only while the pane and composer
+have focus. Typing pauses it until 750 ms after the last key. A pending permission turns the
+frame solid amber, even before the dialog opens.
 
 In regular mode, a sent message instead gets a slim left rail: no corner glyphs on the text rows,
 no right wall, and no decorative top or bottom row. Blank lines in the message stay intact.
