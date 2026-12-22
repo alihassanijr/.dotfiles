@@ -1,6 +1,7 @@
 // Every place Vim mode reaches past Pi's public API, in one file. Each read checks the shape it
 // finds and returns undefined (or false) when it does not match, so a Pi upgrade that moves these
-// turns the feature off instead of breaking Pi. Checked against Pi 1.10.0.
+// turns the feature off instead of breaking Pi. Checked against Pi 1.10.0, with the regular
+// transcript layout updated for Pi 1.11.0.
 import type { AssistantMessageComponent, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Component, ScrollView, type TUI } from "@earendil-works/pi-tui";
 
@@ -34,24 +35,34 @@ export function regularViewportTop(tui: TUI, width: number): number {
 // dock, including reviews. Reading the frame avoids rendering the dock and footer twice.
 export function regularTranscriptArea(tui: TUI): { row: number; height: number } | undefined {
   const frame = Reflect.get(tui, "childLines");
-  const document = frame?.parts?.[0];
-  if (!Array.isArray(document) || !Array.isArray(frame.lines) ||
-      frame.children?.[0] !== tui.children[0] || frame.width !== tui.terminal.columns) return;
+  if (typeof frame?.height !== "number" || frame.width !== tui.terminal.columns ||
+      !Array.isArray(frame.children) || frame.children[0] !== tui.children[0]) return;
+
+  // Pi 1.11 stores rendered rows for wrapped components and a nested layout for plain containers.
+  const document = frame.entries?.[0];
+  let documentHeight: number;
+  if (document?.kind === "lines" && Array.isArray(document.lines)) {
+    documentHeight = document.lines.length;
+  } else if (document?.kind === "nested" && typeof document.childLines?.height === "number") {
+    documentHeight = document.childLines.height;
+  } else {
+    return;
+  }
 
   // Montifier groups the six dock slots. Their native height excludes the padding above
   // them, so Vim and the panel can use the freed space without covering the composer.
   if (frame.children.length === 2 && frame.children[1] === tui.children[1]) {
     const dock = Reflect.get(frame.children[1], "childLines");
-    if (Array.isArray(dock?.lines) && dock.width === frame.width) {
-      return { row: 0, height: Math.max(0, tui.terminal.rows - dock.lines.length) };
+    if (typeof dock?.height === "number" && dock.width === frame.width) {
+      return { row: 0, height: Math.max(0, tui.terminal.rows - dock.height) };
     }
   }
 
   // With Pi's ungrouped slots, an overlay above the last visible row range would force
   // TuiMainScreen to clear and replay terminal scrollback.
-  const origin = Math.max(0, frame.lines.length - tui.terminal.rows);
+  const origin = Math.max(0, frame.height - tui.terminal.rows);
   const top = Math.max(origin, regularViewportTop(tui, frame.width));
-  return { row: top - origin, height: Math.max(0, document.length - top) };
+  return { row: top - origin, height: Math.max(0, documentHeight - top) };
 }
 
 // Hide Pi's "Jump to latest message" label while Vim mode moves the view: the private

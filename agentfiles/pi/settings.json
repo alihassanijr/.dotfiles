@@ -29,7 +29,7 @@
   "cacheWarming": "off",
   "collapseChangelog": true,
   "enableAnalytics": false,
-  "lastChangelogVersion": "1.10.0",
+  "lastChangelogVersion": "1.11.0",
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@gotgenes/pi-permission-system@53.0.0\",\"scope\":\"user\"}": "53.0.0"
   },
@@ -43,12 +43,24 @@
   "compaction": {
     "enabled": true,
     "modelOverrides": {
-      "openai/gpt-6-astra": { "reserveTokens": 178000 },
-      "openai/gpt-6.2-astra": { "reserveTokens": 178000 },
-      "openai/gpt-6.3-astra": { "reserveTokens": 178000 },
-      "openai-codex/gpt-6-astra": { "reserveTokens": 178000 },
-      "openai-codex/gpt-6.2-astra": { "reserveTokens": 178000 },
-      "openai-codex/gpt-6.3-astra": { "reserveTokens": 178000 }
+      "openai/gpt-6-astra": {
+        "reserveTokens": 178000
+      },
+      "openai/gpt-6.2-astra": {
+        "reserveTokens": 178000
+      },
+      "openai/gpt-6.3-astra": {
+        "reserveTokens": 178000
+      },
+      "openai-codex/gpt-6-astra": {
+        "reserveTokens": 178000
+      },
+      "openai-codex/gpt-6.2-astra": {
+        "reserveTokens": 178000
+      },
+      "openai-codex/gpt-6.3-astra": {
+        "reserveTokens": 178000
+      }
     }
   },
   "defaultProvider": "openai-codex",

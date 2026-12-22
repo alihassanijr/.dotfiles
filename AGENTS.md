@@ -121,6 +121,20 @@ Each program's version is pinned in `installer/dependencies/<program>.sh`, somet
 (see `tmux.sh`). When checking whether an option, flag, or syntax is valid, read the man page or
 source at that tag, not the latest docs or the default branch.
 
+### Temporary Pi file-tool path guard
+
+Pi 1.11 changed which file a path names. `@gotgenes/pi-permission-system` 53.0.0 and 56.0.0
+still check the old spelling. `agentfiles/pi/extensions/paranoia-blues/temporary-path-guard.ts`
+blocks ambiguous path arguments and suppresses the corresponding edit preview read, which Pi
+starts before `tool_call`. It skips Pi 1.10.0. It does not filter directory contents or matches.
+
+Remove the guard after upgrading the engine and verifying its path and external-directory checks
+agree with the pinned Pi for `read`, `edit`, `write`, `grep`, `find` and `ls`. Check leading `@`,
+whitespace, file URLs, and alternate spellings (including cwd and home expansion). `write` must
+use the literal spelling. Remove the module, its registration and `VERSION` import in the
+adjacent `index.ts`, `agentfiles/pi/tests/paranoia-blues-temporary-path-guard.test.ts` and
+this section together.
+
 ### Conditional sourcing: explicit `if` only
 
 ```sh
