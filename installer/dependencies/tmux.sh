@@ -4,15 +4,9 @@
 LIBEVENT_VERSION="2.1.12"
 UTF8PROC_VERSION="2.9.0"
 
-#TMUX_VERSION="3.7"
-#TMUX_URL="https://github.com/tmux/tmux/releases/download/$TMUX_VERSION/tmux-$TMUX_VERSION.tar.gz"
-#TMUX_FROM_SOURCE=0
-
-# tmux 3.7 + ali's patch 1
-# https://github.com/alihassanijr/tmux/releases/tag/3.7-ap1
-TMUX_VERSION="3.7-ap1"
-TMUX_URL="https://github.com/alihassanijr/tmux/archive/refs/tags/$TMUX_VERSION.tar.gz"
-TMUX_FROM_SOURCE=1
+# TODO(ali): Replace this commit pin with the tmux 3.9 release tag once it ships.
+TMUX_VERSION="${TMUX_VERSION:-0731f0dc0d71e412716c5e01c919610456bbb5b5}"
+TMUX_URL="https://github.com/tmux/tmux.git"
 
 install_libevent() {
 
@@ -91,6 +85,32 @@ install_utf8proc() {
   rm -rf $TMP_BUILD_DIR
 }
 
+install_jemalloc() {
+  echo "Installing dependency: jemalloc"
+
+  local JemallocVersion="5.4.0"
+  local sha256="200776fac271093e7c2f21edd6d62657ecd2be578d9328633f2a86bfa6ef4f1d"
+  local archive="jemalloc-$JemallocVersion.tar.bz2"
+  local url="https://github.com/jemalloc/jemalloc/releases/download/$JemallocVersion/$archive"
+  local build_dir result=0
+  build_dir=$(build_tmpdir jemalloc) || return 1
+
+  # Use the release's VERSION file, not Git tags from the enclosing dotfiles repo.
+  (
+    cd "$build_dir" && \
+      fetch_package "$archive" "$url" && \
+      verify_sha256 "$archive" "$sha256" && \
+      tar -xjf "$archive" && \
+      cd "jemalloc-$JemallocVersion" && \
+      ./configure --prefix="$LOCALDIR" --with-version=VERSION && \
+      make -j"$NUM_WORKERS" && \
+      make install
+  ) || result=$?
+
+  rm -rf "$build_dir"
+  return "$result"
+}
+
 install_tmux_dependencies() {
   # Dependency: bison
   source installer/dependencies/bison.sh
@@ -111,28 +131,28 @@ install_tmux_dependencies() {
   else
     install_utf8proc || { echo "FAILED TO BUILD TMUX DEPENDENCY: ut8proc!"; return 1; }
   fi
+
+  # Dependency: jemalloc (macOS only)
+  if [[ "$_OS_NAME" == "darwin" && ! -f "$LOCALDIR/lib/pkgconfig/jemalloc.pc" ]]; then
+    install_jemalloc || { echo "FAILED TO BUILD TMUX DEPENDENCY: jemalloc!"; return 1; }
+  fi
 }
 
 build_tmux() {
-  local PACKAGEURL=$TMUX_URL
-  local PACKAGETARNAME="tmux-$TMUX_VERSION.tar.gz"
-  local PACKAGEDIRNAME="tmux-$TMUX_VERSION/"
-  
   cd $THISDIR
   local TMP_BUILD_DIR
   TMP_BUILD_DIR=$(build_tmpdir tmux) || return 1
 
   if [[ "$_OS_NAME" == "darwin" ]]; then
-    ADDITIONAL_TMUX_CONF_ARGS="-with-TERM=screen-256color"
+    ADDITIONAL_TMUX_CONF_ARGS="-with-TERM=screen-256color --enable-jemalloc"
     export CFLAGS="-Wno-error=int-conversion -Wno-error=implicit-function-declaration ${CFLAGS:-}"
   fi
   
-  cd $TMP_BUILD_DIR && \
-    fetch_package $PACKAGETARNAME $PACKAGEURL && \
-    tar -xzf $PACKAGETARNAME && \
-    rm $PACKAGETARNAME && \
-    cd $PACKAGEDIRNAME && \
-    { [[ "$TMUX_FROM_SOURCE" != "1" ]] || ./autogen.sh; } && \
+  cd "$TMP_BUILD_DIR" && \
+    git clone --no-checkout "$TMUX_URL" tmux && \
+    cd tmux && \
+    git checkout "$TMUX_VERSION" && \
+    sh autogen.sh && \
     ./configure \
       --enable-sixel \
       --enable-utf8proc \

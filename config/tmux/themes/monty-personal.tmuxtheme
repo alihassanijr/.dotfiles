@@ -78,6 +78,8 @@ set -goqF @theme-message-command-bg "#{@color-darkgrey}"
 set -goqF @theme-message-command-fg "#{@color-white}"
 set -goqF @theme-mode-bg "#{@color-blue}"
 set -goqF @theme-mode-fg "#{@color-black}"
+set -gqF  @theme-nested-passive-style "bg=#{@color-blue},fg=black,bold"
+set -gqF  @theme-nested-reset-style   "bg=#{@color-og-red},fg=#{@color-abs-white},bold"
 set -goq  @theme-pane-active-border-bg default
 #set -goqF @theme-pane-active-border-fg "#{@color-og-red}"
 
