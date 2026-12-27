@@ -98,8 +98,11 @@
       // memory, scratch, skills and Claude transcripts, which ask as usual.
       "~/.*": "deny",
       "~/.dotfiles*": "ask",
+      "~/.claude/*": "ask",
+      "~/.claude/history.jsonl": "ask",
       "~/.pi/agent/memory/*": "ask", "~/.pi/agent/memory-projects/*": "ask",
       "~/.pi/agent/memory-paths/*": "ask", "~/.pi/agent/scratch/*": "ask",
+      "~/.pi/agent/memory-archives/*": "ask",
       "~/.pi/agent/skills/*": "ask",
       // The migration reader's path arguments are checked for both reads and writes.
       "~/.claude/projects/*.jsonl": "ask",
