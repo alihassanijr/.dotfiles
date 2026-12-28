@@ -91,8 +91,8 @@ set -goq  @theme-active-cmd "#{P:,#{pane_current_command}}"
 # Rule shape: command match, style-if-match, else. Separate style attrs with spaces,
 # not commas: commas split the #{?,,} conditional.
 set -gqF  @theme-abs "fg=#{@color-og-red} bg=#{@theme-pane-active-border-bg}"
-set -gqF  @theme-abs "##{?##{m/r:^(pi|montifier)$,#{@theme-active-cmd}},fg=#{@color-abs-black} bg=#{@color-montifier-purple},#{@theme-abs}}"
-set -gqF  @theme-abs "##{?##{m:*vim*,#{@theme-active-cmd}},fg=#{@color-abs-black} bg=#{@color-green},#{@theme-abs}}"
+set -gqF  @theme-abs "##{?##{m/r:^(pi|montifier)$,#{@theme-active-cmd}},fg=#{@color-montifier-purple},#{@theme-abs}}"
+set -gqF  @theme-abs "##{?##{m:*vim*,#{@theme-active-cmd}},fg=#{@color-green},#{@theme-abs}}"
 set -gqF  @theme-pane-active-border-style "#{@theme-abs}"
 
 set -goq  @theme-pane-border-bg default

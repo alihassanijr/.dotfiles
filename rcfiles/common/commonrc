@@ -74,7 +74,8 @@ if [[ "$OSTYPE" == "linux-gnu"* ]] && command_exists nvidia-smi && ! command_exi
 fi
 
 LOCAL_HOME_PATH="$HOME"
-PROGRAMS_PATH="$HOME/.programs/${DISTRO_NAME}_$(uname -m | sed 's/^aarch64$/arm64/')"
+CPU_ARCH=$(uname -m | sed 's/^aarch64$/arm64/')
+PROGRAMS_PATH="$HOME/.programs/${DISTRO_NAME}_${CPU_ARCH}"
 if [[ -d $PROGRAMS_PATH ]]; then
   LOCAL_HOME_PATH=$PROGRAMS_PATH
 fi
@@ -250,7 +251,12 @@ if command_exists nvidia-smi ; then
   }
 
   nv-name () {
-    full_name=$(nvidia-smi -i 0 --query-gpu=gpu_name --format=csv,noheader)
+    local full_name name_tmp name_final
+    local -a query=(nvidia-smi -i 0 --query-gpu=gpu_name --format=csv,noheader)
+    if [[ ${1:-} == --startup ]]; then
+      query=(timeout 1s "${query[@]}")
+    fi
+    full_name=$("${query[@]}") || return 1
     name_tmp=${full_name//NVIDIA/}
     name_tmp=${name_tmp//Tesla/}
     name_tmp=${name_tmp//Ampere/}
@@ -258,13 +264,15 @@ if command_exists nvidia-smi ; then
     name_tmp=${name_tmp//RTX/}
     name_tmp=${name_tmp// /}
     name_final=${name_tmp:0:8}
-    echo $name_final
+    printf '%s\n' "$name_final"
   }
 
-  timeout 1s nvidia-smi --version 2>&1 >> /dev/null
-  export HAS_NV_SMI=$([ "$?" -eq 0 ] && echo 1 || echo 0)
-  if [[ $HAS_NV_SMI = 1 ]]; then
-    export NV_NAME=$(nv-name)
+  if NV_NAME=$(nv-name --startup 2>/dev/null) && [[ -n $NV_NAME ]]; then
+    export HAS_NV_SMI=1
+    export NV_NAME
+  else
+    export HAS_NV_SMI=0
+    unset NV_NAME
   fi
 fi
 
